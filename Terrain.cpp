@@ -115,8 +115,9 @@ static i32 ClampCircle(i32 input, i32 low, i32 high) {
     return input;
 }
 
+
 f32 Terrain::GetHeightAt(f32 localX, f32 localZ) {
-    if (heightData.dataPtr.empty()) {
+    if (heightData.data.empty()) {
         return 0.0f;
     }
     f32 halfSize = heightData.sizeX * 0.5f;
@@ -124,13 +125,13 @@ f32 Terrain::GetHeightAt(f32 localX, f32 localZ) {
     i32 px = ClampCircle( std::floor(localX + halfSize), 0, heightData.sizeX);
 
     i32 idx = static_cast<i32>(std::lround(px + pz * heightData.sizeX));
-    if (idx >= heightData.dataPtr.size() || idx < 0) {
-        std::cerr << "index  (" << idx << ")  out of range: (0, " << heightData.arraySize << std::endl;
+    if (idx >= heightData.data.size() || idx < 0) {
+        std::cerr << "index  (" << idx << ")  out of range: (0, " << heightData.data.size() << std::endl;
     }
-    idx = ClampCircle(idx, 0, heightData.arraySize);
+    idx = ClampCircle(idx, 0, heightData.data.size());
 
-    f32 h = heightData.dataPtr[idx];
-    h = pow(h * heightData.scale, HeightPower) - pow(0.5 * heightData.scale, HeightPower);
+    f32 h = heightData.data[idx];
+    h = pow(h * config.heightScale, HeightPower) - pow(0.5 * config.heightScale, HeightPower);
     // printf("Position Local (%f, %f)  INDEX %d   H: %f\n", localX, localZ, idx, h);
     return h;
 }
@@ -162,10 +163,9 @@ void Terrain::GenerateMeshData() {
     constexpr i32 gapWidth = (n-1) - 4 * (m-1) + 1; // N - 4M units wide (+1 vertex)
     constexpr i32 centerVertCount = ((n+1)/2) + 1; // half of N (+1 vertex)
 
-    LODS = 4;
-    R = (n - 1) / 2;
-    M = m - 1;
-    Gap = gapWidth - 1;
+    config.R = (n - 1) / 2;
+    config.M = m - 1;
+    config.Gap = gapWidth - 1;
 
     GenerateGridNoUV(centerMesh, centerVertCount, centerVertCount);
     GenerateGridNoUV(blockMesh, m, m);
@@ -184,13 +184,13 @@ void Terrain::GenerateMeshData() {
 
     centerMesh.sizeX = centerMesh.sizeZ = centerVertCount-1;
 
-    blockMesh.sizeX = blockMesh.sizeZ = M;
+    blockMesh.sizeX = blockMesh.sizeZ = config.M;
 
-    fixUpXMesh.sizeX = M;
-    fixUpXMesh.sizeZ = Gap;
+    fixUpXMesh.sizeX = config.M;
+    fixUpXMesh.sizeZ = config.Gap;
 
-    fixUpZMesh.sizeX = Gap;
-    fixUpZMesh.sizeZ = M;
+    fixUpZMesh.sizeX = config.Gap;
+    fixUpZMesh.sizeZ = config.M;
 
     trimXMesh.sizeX = shortRing-1;
     trimXMesh.sizeZ = 1;
@@ -209,5 +209,35 @@ void Terrain::GenerateMeshData() {
 
 
 void Terrain::FreeData() {
+}
 
+
+void Terrain::CalculateDirtyStrips(i32 srcPosX, i32 srcPosY,
+                        i32& deltaX, i32& deltaY,
+                        i32& newMinX, i32& newMaxX,
+                        i32& newMinY, i32& newMaxY) {
+    deltaX = srcPosX - heightData.sourceCenterX;
+    deltaY = srcPosY - heightData.sourceCenterY;
+    if (deltaY != 0) {
+        if (deltaY > 0) {
+            // Forward
+            newMinY = heightData.windowMaxY + 1;
+            newMaxY = heightData.windowMaxY + deltaY;
+        } else {
+            // Backward
+            newMinY = heightData.windowMinY + deltaY;
+            newMaxY = heightData.windowMinY - 1;
+        }
+    }
+    if (deltaX != 0) {
+        if (deltaX > 0) {
+            // Right
+            newMinX = heightData.windowMaxX + 1;
+            newMaxX = heightData.windowMaxX + deltaX;
+        } else {
+            // Left
+            newMinX = heightData.windowMinX + deltaX;
+            newMaxX = heightData.windowMinX - 1;
+        }
+    }
 }

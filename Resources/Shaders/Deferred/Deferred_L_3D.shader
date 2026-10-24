@@ -1,5 +1,4 @@
-#version 450 core
-
+#version 460 core
 
 #section Vertex
 
@@ -36,6 +35,7 @@ uniform vec3 VIEW_POS;
 uniform mat4 MATRIX_INVERSE_PROJECTION;
 uniform mat4 MATRIX_INVERSE_VIEW;
 uniform float _AMBIENT_LIGHT_INTENSITY;
+uniform vec3 _AMBIENT_LIGHT_COLOR;
 
 vec3 ReconstructWorldPos(vec2 uv, float depth) {
     vec4 ndc = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -74,6 +74,7 @@ void main(){
     vec3 environmentSpecular = reflectionColor * color * smoothness;
 
     vec3 outcolor = diffuseLight + specularColor + environmentSpecular;
+//    outcolor.x = vec3(1.0, 1.0, 1.0);
     FragColor = vec4(outcolor,  1.0);
 }
 #endsection

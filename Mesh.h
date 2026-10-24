@@ -1,31 +1,63 @@
 #pragma once
 #include <string>
+#include "MyTypes.h"
+#include <vector>
+
 
 struct Mesh{
-    float* vertexData = nullptr;
-    int* indexData = nullptr;
     std::string name = {};
 
-    int vertexDataCount;
-    int indexCount;
-    int stride;
-    int startIndexVertex = 0;
-    int startIndexUV = 0;
-    int startIndexColor = 0;
-    int startIndexNormals = 0;
-    int startIndexTangent = 0;
+    f32* vertexData = nullptr;
+    i32* indexData = nullptr;
+
+    i32 vertexDataCount;
+    i32 indexCount;
+
+    i32 stride;
+    i32 startIndexVertex = 0;
+    i32 startIndexUV = 0;
+    i32 startIndexColor = 0;
+    i32 startIndexNormals = 0;
+    i32 startIndexTangent = 0;
 };
+
+struct CombinedMeshIndexPair{
+    u32 vertexStartIdx;
+    u32 indexStartIdx;
+    u32 indexCount;
+
+};
+
+
+struct CombinedMesh{
+    Mesh mesh {};
+    std::vector<CombinedMeshIndexPair> indices {};
+};
+
+
 
 
 void Mesh_Print(Mesh& mesh);
 
 void Mesh_DefaultSphere(Mesh& mesh);
+
 void Mesh_DefaultCapsule(Mesh& mesh);
+
 void Mesh_DefaultPlane(Mesh& mesh);
+
 void Mesh_DefaultQuad(Mesh& mesh);
+
 void Mesh_DefaultDonut(Mesh& mesh);
+
 void Mesh_DefaultPyramid(Mesh& mesh);
+
 void Mesh_DefaultCube(Mesh& mesh);
+
 void Mesh_Clear(Mesh& mesh);
 
 void Mesh_DefaultCutCone(Mesh& mesh);
+
+
+CombinedMeshIndexPair Mesh_AddIntoCombined(CombinedMesh& uberMesh, Mesh& addedMesh);
+
+

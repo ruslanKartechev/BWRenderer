@@ -2,7 +2,7 @@
 #include <string>
 #include "MyTypes.h"
 #include "SplatMapData.h"
-#include "NoiseData.h"
+#include "TerrainHeightData.h"
 
 
 class Texture {
@@ -18,11 +18,15 @@ public:
     /// 0 - regular sRGB 32
     /// 1 - R32F single float data
     i32 pixelFormat = 0;
-    u32 glHandle = 0;
+
+    u32 graphicsID = 0;
+
+    i32 mipMapLimit = 4;
 
     bool isLoaded = false;
-    const char* name = "";
+    std::string name {};
 
+    bool IsNullData();
 
     bool UploadNewTextureToGL(bool freeResource = true);
 
@@ -57,11 +61,14 @@ public:
 
     void SetChannelCount(i32 channelCount);
 
-    void SetHeightMapData(NoiseData& data);
-
+    void SetSingleChannelFloatData(f32* dataPtr, i32 sizeX, i32 sizeY);
+    void SetHeightMapData(TerrainHeightData& data);
     void SetSplatMapData(SplatMapData& data);
 
+    void UploadTextureColumns(i32 xMin, i32 xMax);
+    void UploadTextureRows(i32 xMin, i32 xMax);
+
 private:
-    u8* pixelsBytePtr = nullptr;
-    f32* pixelsFloatPtr = nullptr;
+    u8* dataPtrRGBA32 = nullptr;
+    f32* dataPtrFloat = nullptr;
 };

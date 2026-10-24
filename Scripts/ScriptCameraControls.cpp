@@ -14,7 +14,7 @@
 class ProjectSettings;
 
 void ScriptCameraControls::ControlCamera(f32 dt) {
-    auto& engine = *Engine::GetInstance();
+    auto& engine = *Engine::Self();
     Transform& cameraTransform = engine.scene.transforms.GetItemRef(engine.scene.camera.transformHandle);
     float moveSpeed = engine.settings.Camera_Move_Speed;
     float rotSpeed  = engine.settings.Camera_Rotation_Speed;
@@ -74,7 +74,7 @@ void ScriptCameraControls::ControlCamera(f32 dt) {
 }
 
 void ScriptCameraControls::ControlSettings() {
-    auto& engine = *Engine::GetInstance();
+    auto& engine = *Engine::Self();
     ProjectSettings& settings = engine.settings;
 
     if (Input_IsKeyDown(GameInputKey::KEY_1)) {
@@ -125,7 +125,7 @@ void ScriptCameraControls::Create() {
 }
 
 void ScriptCameraControls::Start() {
-    auto& engine = *Engine::GetInstance();
+    auto& engine = *Engine::Self();
     engine.scene.camera.UpdateFarPlane(1500);
 }
 
@@ -147,7 +147,7 @@ void ScriptCameraControls::PhysicsUpdate(f32 deltaTime) {
 
 
 void ScriptCameraControls::GUIUpdate(f32 deltaTime) {
-    auto& engine = *Engine::GetInstance();
+    auto& engine = *Engine::Self();
     Transform& cameraTransform = engine.scene.transforms.GetItemRef(engine.scene.camera.transformHandle);
 
     ImGui::Begin("Camera Controls");

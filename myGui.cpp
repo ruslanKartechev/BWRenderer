@@ -25,7 +25,7 @@ void MyGui::InitForWindow(ProgramWindow* window) {
     bool result = ImGui_ImplOpenGL3_Init("#version 450 core");
     if (result) {
         initialized = true;
-        std::cout << "INITIALIZED IM GUI CORRECT" << std::endl;
+        std::cout << "---- INITIALIZED IM GUI CORRECT" << std::endl;
     }
     else {
         std::cerr << "FAILED TO INIT IMGUI" << std::endl;
@@ -101,7 +101,6 @@ void MyGui::RenderFrame() {
     if (!initialized) {
         return;
     }
-
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

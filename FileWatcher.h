@@ -7,30 +7,27 @@
 #include <chrono>
 #include "Shader.h"
 
-
 namespace fs = std::filesystem;
+
 
 struct TrackedShader {
     std::string name;
-    std::string pathV;
-    std::string pathF;
-
-    fs::file_time_type vertTime;
-    fs::file_time_type fragTime;
+    std::string path;
+    fs::file_time_type timer;
 };
 
 
 struct TrackedFile {
-    std::string filePath;
-    fs::file_time_type lastChangeTime;
+    std::string path;
+    fs::file_time_type time;
     bool updated;
 };
 
 
 
-class ShaderWatcher {
+class FileWatcher {
 public:
-    ShaderWatcher();
+    FileWatcher();
 
     void WatchShader(Shader& shader);
 

@@ -8,51 +8,68 @@
 #include "AssetManager.h"
 
 #include "ProjectSettings.h"
-#include "RenderSubMesh.h"
+#include "RenderMesh.h"
 #include "stb_image.h"
 #include "Uniforms.h"
+#include "Utils.h"
 
 
-static const int MAX_STRCMP_ITERATIONS = 128;
+static const int MAX_STRCMP_ITERATIONS = 256;
 
 
 std::string AssetManager::GetProjectSettingsPath() {
-    return GetGlobalPath("Settings.ini");
+    auto p = std::filesystem::path("Settings.ini");
+    return GetGlobalPath(p);
 }
 
-std::string AssetManager::GetGlobalPath(const char* resourcesPath)
+
+std::string AssetManager::GetShadersListPath() {
+    auto p = std::filesystem::path("ShadersList.ini");
+    return GetGlobalPath(p);
+}
+std::string AssetManager::GetGraphicsSettingsPath() {
+    auto p = std::filesystem::path("GraphicsSettings.ini");
+    return GetGlobalPath(p);
+}
+std::string AssetManager::GetWorldSettingsPath() {
+    auto p = std::filesystem::path("WorldSettings.ini");
+    return GetGlobalPath(p);
+}
+
+std::string AssetManager::GetGlobalPath(const std::filesystem::path& path)
 {
     std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
-    fullPath = fullPath / resourcesPath;
+    fullPath = fullPath / path;
     fullPath.make_preferred();
     return fullPath.string();
 }
 
-std::string AssetManager::GetGlobalPathTextures(const char* resourcesPath)
+std::string AssetManager::GetGlobalPathTextures(const std::filesystem::path& path)
 {
     std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
-    fullPath = fullPath / "Textures" / resourcesPath;
+    fullPath = fullPath / "Textures" / path;
     fullPath.make_preferred();
     return fullPath.string();
 }
 
-std::string AssetManager::GetGlobalPathShader(const char* resourcesPath)
+std::string AssetManager::GetGlobalPathShader(const std::filesystem::path& path)
 {
     std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
-    fullPath = fullPath / "Shaders" / resourcesPath;
+    fullPath = fullPath / "Shaders" / path;
     fullPath.make_preferred();
     return fullPath.string();
 }
-std::string AssetManager::GetGlobalPathModel(const char* resourcesPath)
+
+std::string AssetManager::GetGlobalPathModel(const std::filesystem::path& path)
 {
     std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
-    fullPath = fullPath / "Models" / resourcesPath;
+    fullPath = fullPath / "Models" / path;
     fullPath.make_preferred();
     return fullPath.string();
 }
 
 
-bool AssetManager::ReadStringContent(std::string &content, const char* path) {
+bool AssetManager::ReadStringContent(std::string &content, const std::filesystem::path& path) {
     std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
     fullPath = fullPath / path;
     fullPath.make_preferred(); // convert slash to backslash (or vice versa)
@@ -140,11 +157,11 @@ void ParseAssimpMesh(const aiMesh& ai_mesh, Mesh& out_mesh) {
 
 Handle AssetManager::ParseIntoRenderObject(const aiNode* node, const aiScene& aiScene, GameScene& gameScene) {
     Handle objHandle {0,0};
-    RenderObject& renderObject = gameScene.worldObjectsPool.GetNewObjectAndHandle(objHandle);
+    RenderObject& renderObject = gameScene.renderObjects.GetNewObjectAndHandle(objHandle);
     Transform& objTransform = gameScene.transforms.GetNewObjectAndHandle(renderObject.hTransform);
     Transform_Init(objTransform);
 
-    renderObject.subMeshses.resize(node->mNumMeshes);
+    renderObject.renderMeshes.resize(node->mNumMeshes);
     renderObject.name = std::string(node->mName.C_Str());
 
     size_t renderMeshCount = 0;
@@ -162,10 +179,10 @@ Handle AssetManager::ParseIntoRenderObject(const aiNode* node, const aiScene& ai
         ParseAssimpMesh(aiMesh, gameMesh);
 
         renderMeshCount++;
-        if (renderObject.subMeshses.size() < renderMeshCount) {
-            renderObject.subMeshses.resize(renderMeshCount);
+        if (renderObject.renderMeshes.size() < renderMeshCount) {
+            renderObject.renderMeshes.resize(renderMeshCount);
         }
-        RenderSubMesh& renderData = renderObject.subMeshses[renderMeshCount-1];
+        RenderMesh& renderData = renderObject.renderMeshes[renderMeshCount-1];
         renderData.hMesh = hMesh;
     }
     return objHandle;
@@ -221,7 +238,7 @@ bool AssetManager::ParseDefinitionsRecursive(aiNode* node, const aiScene& aiScen
 }
 
 
-int AssetManager::LoadDefinitions(const char* path, std::vector<ObjectDefinition>& definitions){
+int AssetManager::LoadObjectDefinitions(const std::filesystem::path path, std::vector<ObjectDefinition>& definitions){
 
     auto filePath = GetGlobalPathModel(path);
     Assimp::Importer importer;
@@ -239,25 +256,6 @@ int AssetManager::LoadDefinitions(const char* path, std::vector<ObjectDefinition
         return 2;
     }
     ParseDefinitionsRecursive(scene->mRootNode, *scene, definitions);
-    return 0;
-}
-
-
-
-
-int AssetManager::LoadModelsFromFbx(const char *path, GameScene &gameScene, std::vector<Handle> &objectsHandles) {
-    auto filePath = GetGlobalPathModel(path);
-    Assimp::Importer importer;
-    const aiScene *scene = importer.ReadFile(filePath, aiProcess_Triangulate | aiProcess_FlipUVs | aiProcess_GenSmoothNormals | aiProcess_CalcTangentSpace);
-    if (scene == nullptr) {
-        std::cerr << "FAILED TO LOAD SCENE" << std::endl;
-        return 1;
-    }
-    if (scene->mRootNode == nullptr) {
-        std::cerr << "The root node is null!" << std::endl;
-        return 2;
-    }
-    ParseSceneRecursive(scene->mRootNode, *scene, gameScene, objectsHandles);
     return 0;
 }
 
@@ -298,36 +296,21 @@ Texture& AssetManager::GetNewTextureObject(Handle& outHandle) {
 }
 
 
-bool AssetManager::LoadTexturesForMaterials(Material& material) {
-    bool loaded = true;
-    for (auto& definitionPair : material.texturesDefinitions) {
-        Handle h = {};
-        std::string& path = definitionPair.second.first;
-        std::cout << "[Assets.LOADING_Tex] " << path << " , " << std::endl;
-        Texture& texture = GetNewTextureObject(h);
-        bool didLoad = LoadTextureAtPath(texture, path.c_str(), true);
-        loaded &= didLoad;
-    }
-    return loaded;
-}
 
-
-
-bool AssetManager::LoadTextureAtPath(Texture &texture, const char *relativePath, bool uploadToGPU) {
+bool AssetManager::LoadTextureAtPath(Texture &texture, const std::filesystem::path& path, bool uploadToGPU) {
     int sizeX = 0;
     int sizeY = 0;
     int nrChannels = 0;
-    texture.name = relativePath;
+    texture.name = path.filename().string();
     texture.isLoaded = false;
     texture.FreeData();
 
-    std::string assetPath = GetGlobalPathTextures(relativePath);
+    std::string assetPath = GetGlobalPathTextures(path);
     u8* ptr = stbi_load(assetPath.c_str(), &sizeX, &sizeY, &nrChannels, 4);
     if (ptr == nullptr) {
         std::cerr << "[Assets] Failed to read pixels! " << assetPath  << std::endl;
         return false;
     }
-
     texture.width = sizeX;
     texture.height = sizeY;
     texture.channels = nrChannels;
@@ -340,13 +323,34 @@ bool AssetManager::LoadTextureAtPath(Texture &texture, const char *relativePath,
     return true;
 }
 
+bool AssetManager::LoadCubemapSeparateAs6Texture(Texture& texture, const std::filesystem::path& basePath, i32 format)
+{
+    std::string formatEnding = ".png";
+    switch(format) {
+        case 1:
+            formatEnding = ".jpg";
+            break;
+        case 2:
+            formatEnding = ".tga";
+            break;
+    }
+    std::vector<std::filesystem::path> list {};
+    list.resize(6);
+    list[0] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("nx" + formatEnding) );
+    list[1] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("px" + formatEnding) );
+    list[2] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("py" + formatEnding) );
+    list[3] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("ny" + formatEnding) );
+    list[4] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("nz" + formatEnding) );
+    list[5] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("pz" + formatEnding) );
+    return LoadTextureCubeMap6Face(texture, list);
+}
 
-bool AssetManager::LoadTextureCubeMap6Face(Texture& texture, std::vector<std::string>& facePaths) {
+bool AssetManager::LoadTextureCubeMap6Face(Texture& texture, const std::vector<std::filesystem::path>& facePaths) {
     bool didLoad = true;
 
     if (facePaths.size() != 6) {
-        std::cerr << "[Assets] Possible error. Cubemap sides count is not 6" << std::endl;
         texture.isLoaded = false;
+        PRINT_ERROR("[Assets] Possible error. Cubemap sides count is not 6");
         return false;
     }
 
@@ -354,18 +358,16 @@ bool AssetManager::LoadTextureCubeMap6Face(Texture& texture, std::vector<std::st
     glGenTextures(1, &textureID);
     glBindTexture(GL_TEXTURE_CUBE_MAP, textureID);
 
-    texture.glHandle = textureID;
+    texture.graphicsID = textureID;
     texture.isLoaded = true;
     texture.SetPixelFormat(Texture::TEX_FORMAT_CUBEMAP);
 
     stbi_set_flip_vertically_on_load(false);
 
-    for (size_t i = 0; i < facePaths.size(); i++) {
+    size_t count = facePaths.size();
+    for (size_t i = 0; i < count; i++) {
         i32 width, height, nrChannels;
-        std::string loadPath = GetGlobalPathTextures(facePaths[i].c_str());
-        // std::cout << "[Assets] Loading part of image from: " << loadPath << std::endl;
-
-        unsigned char* pixelData = stbi_load(loadPath.c_str(), &width, &height, &nrChannels, 0);
+        unsigned char* pixelData = stbi_load(facePaths[i].string().c_str(), &width, &height, &nrChannels, 0);
         if (pixelData != nullptr) {
             // OpenGL enum go like: (Right, Left, Top, Bottom, Front, Back)
             GLenum format = (nrChannels == 4) ? GL_RGBA : GL_RGB;
@@ -373,7 +375,7 @@ bool AssetManager::LoadTextureCubeMap6Face(Texture& texture, std::vector<std::st
             stbi_image_free(pixelData);
         }
         else {
-            std::cout << "Failed to load cubemap texture at: " << facePaths[i] << std::endl;
+            PRINT_ERROR2("[Assets] Failed to load cubemap texture at:  ", facePaths[i]);
             didLoad = false;
         }
     }
@@ -392,14 +394,14 @@ void AssetManager::CreateDefaultNormalMap() {
     constexpr i32 dimensions = 4;
     Texture& texture = GetNewTextureObject(defaultNormal);
     texture.GenerateDefaultNormalTexture(dimensions);
-    texture.name = TEX_DEFAULT_NORMAL;
+    texture.name = TEXTURE_NAME_DEFAULT_NORMAL;
 }
 
 void AssetManager::CreateDefaultWhiteTexture() {
-    constexpr i32 dim = 4 ;
+    constexpr i32 dim = 4;
     Texture& texture = GetNewTextureObject(defaultWhiteTexture);
     texture.GenerateDefaultWhiteTexture(dim);
-    texture.name = TEX_DEFAULT_WHITE;
+    texture.name = TEXTURE_NAME_DEFAULT_WHITE;
 
 }
 //endregion
@@ -412,17 +414,16 @@ Handle AssetManager::FindTextureByName(const char* name) {
     i32 idx = 0;
     for (auto& obj : vec) {
 
-        if (obj.name == nullptr) {
+        if (obj.name.empty()) {
             continue;
         }
-        // std::cout << "[AssetsSearch] texture name: " <<  obj.name << std::endl;
-        if (std::strncmp(obj.name, name, MAX_STRCMP_ITERATIONS) == 0) {
+        if (std::strncmp(obj.name.c_str(), name, MAX_STRCMP_ITERATIONS) == 0) {
 
             return Handle(idx, textures.GetGenerationFor(idx));
         }
         idx++;
     }
-    std::cerr << "[Assets] 404 Shader by texture: " << name << std::endl;
+    PRINT_ERROR2("[Assets] 404 Texture: ", name);
     return Handle(0,0);
 }
 
@@ -436,7 +437,7 @@ Handle AssetManager::FindShaderByName(const char* name) {
         }
         idx++;
     }
-    std::cerr << "[Assets] 404 Shader by name: " << name << std::endl;
+    PRINT_ERROR2("[Assets] 404 Shader: ", name);
     return Handle(0,0);
 }
 
@@ -451,7 +452,7 @@ Handle AssetManager::FindMeshByName(const char* name)
         }
         idx++;
     }
-    std::cerr << "[Assets] 404 Mesh by name: " << name << std::endl;
+    PRINT_ERROR2("[Assets] 404 Mesh: ", name);
     return Handle(0,0);
 }
 // endregion

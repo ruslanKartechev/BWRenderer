@@ -19,7 +19,4 @@
 
 #define quaternion versor
 
-#define SET_VEC4(vector, x, y, z, w) vector[0] = x; vector[1] = y; vector[2] = z; vector[3] = w;
-#define SET_VEC3(vector, x, y, z) vector[0] = x; vector[1] = y; vector[2] = z;
-#define SET_VEC2(vector, x, y) vector[0] = x; vector[1] = y;
 

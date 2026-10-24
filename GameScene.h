@@ -1,9 +1,12 @@
 #pragma once
+#include <memory>
+
 #include "Transform.h"
 #include "Light.h"
 #include "RenderObject.h"
 #include "Skybox.h"
 #include "Camera.h"
+#include "Instancing.h"
 #include "Terrain.h"
 #include "UIObject.h"
 
@@ -15,8 +18,13 @@ public:
     std::vector<Handle> activeUIHandles = {};
 
     SlotMap<Transform> transforms = SlotMap<Transform>();
-    SlotMap<RenderObject> worldObjectsPool = SlotMap<RenderObject>();
-    SlotMap<UIObject> uiObjectsPool = SlotMap<UIObject>();
+    SlotMap<RenderObject> renderObjects = SlotMap<RenderObject>();
+    SlotMap<UIObject> uiObjects = SlotMap<UIObject>();
+
+    std::vector<InstanceBuffer> instancedBuffers = {};
+
+    SlotMap<VegetationBuffer> vegetationBuffers = {};
+
 
     Camera camera = {};
     Light mainLight = {};
@@ -39,6 +47,7 @@ public:
      * @return handle to the new RenderObject
      */
     ObjectHandle NewObject_SingleSubMesh(const char* name, MeshHandle hMesh, vec3 position, vec3 rotation, vec3 scale, ShaderHandle shaderHandle);
+    ObjectHandle NewObject_SingleSubMesh(const char *name, Handle hMesh, vec3 position, Handle hMaterial);
 
     Transform& GetCameraTransform();
 };

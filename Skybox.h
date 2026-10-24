@@ -1,8 +1,8 @@
 #pragma once
-#include "RenderSubMesh.h"
+#include "RenderMesh.h"
 #include "glad/glad.h"
 
 struct Skybox {
-    RenderSubMesh renderData;
-    GLuint textureCubeMap;
+    RenderMesh renderData;
+    TextureHandle textureHandle;
 };

@@ -1,25 +1,24 @@
 #pragma once
+
 #include "string"
 #include "cglm/cglm.h"
+#include "MyTypes.h"
 
-class ProjectSettings {
-public:
 
+struct ProjectSettings {
     static std::string RootPath;
     static std::string ResourcesPath;
 
     vec4 Ambient_Light_Color;
     vec4 Direct_Light_Color;
 
-    float Ambient_Light_Brightness;
-    float Direct_Light_Intensity;
-
-    float Camera_Move_Speed;
-    float Camera_Rotation_Speed;
-
-    float BloomExposure = 1.2f;
-    float BloomThreshold = 0.5f;
-    float GammaValue = 2.2;
+    f32 Ambient_Light_Brightness;
+    f32 Direct_Light_Intensity;
+    f32 Camera_Move_Speed;
+    f32 Camera_Rotation_Speed;
+    f32 BloomExposure = 1.2f;
+    f32 BloomThreshold = 0.5f;
+    f32 GammaValue = 2.2;
 
     bool UseGammaCorrection;
     bool RenderShadows;
@@ -39,8 +38,6 @@ public:
     bool DevRenderDepths;
     bool DevRenderNormals;
     bool DevRenderColors;
-
-    static bool LoadProjectSettings(const std::string& filePath, ProjectSettings& outSettings);
 
 };
 

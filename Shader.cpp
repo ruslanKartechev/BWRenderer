@@ -3,6 +3,7 @@
 #include "AssetManager.h"
 #include "Engine.h"
 #include "ProjectDefines.h"
+#include "Utils.h"
 static constexpr i32 TYPE_VERTEX = 0;
 static constexpr i32 TYPE_FRAGMENT = 1;
 static constexpr i32 TYPE_PROGRAM = 2;
@@ -10,8 +11,14 @@ static constexpr i32 TYPE_PROGRAM = 2;
 Shader::Shader() : m_isCompiled(false), m_hasErrors(false), m_ShaderID(0) {
 }
 
+bool Shader::IsCompute() const
+{
+    return m_isCompute;
+}
+
+
 void Shader::GetVertexFragmentPath(const char* shaderName, std::string& out_vertexPath, std::string& out_fragmentPath) {
-    std::string path = ProjectSettings::ResourcesPath  + "/Shaders/" + std::string(shaderName);
+    std::string path = ProjectSettings::ResourcesPath + "/Shaders/" + std::string(shaderName);
     out_vertexPath = (path + ".vert");
     out_fragmentPath = (path + ".frag");
 }
@@ -22,9 +29,11 @@ Shader::Shader(const char* shaderName) : m_ShaderID(0), m_isCompiled(false), m_h
     SetName(shaderName);
 }
 
-void Shader::SetName(const char* shaderName, bool pathFromName) {
+void Shader::SetName(const char* shaderName) {
     m_name = shaderName;
-    GetVertexFragmentPath(shaderName, m_mainPath,  m_fragmentPath);
+    std::string a = m_mainPath.string();
+    std::string b = m_fragmentPath.string();
+    GetVertexFragmentPath(shaderName, a, b);
 }
 
 void Shader::SetNameAndPathSeparate(const char* shaderName, const char* vertex, const char* fragment) {
@@ -36,6 +45,12 @@ void Shader::SetNameAndPathSeparate(const char* shaderName, const char* vertex, 
 void Shader::SetNameAndPath(const char* shaderName, const char* path) {
     m_name = shaderName;
     m_mainPath = ProjectSettings::ResourcesPath  + "/Shaders/" + std::string(path);
+    if (m_mainPath.extension().string() == std::string(".glsl")) {
+        m_isCompute = true;
+    }
+    else {
+        m_isCompute = false;
+    }
 }
 
 
@@ -66,7 +81,7 @@ u32 Shader::GetShaderId() const {
     return m_ShaderID;
 }
 
-std::string& Shader::GetName(){
+std::string Shader::GetName(){
     return m_name;
 }
 
@@ -74,37 +89,28 @@ std::string& Shader::GetName(){
 i32 Shader::Recompile() {
 
     std::string content;
-    bool didRead = AssetManager::ReadStringContent(content, m_mainPath.c_str());
+    bool didRead = AssetManager::ReadStringContent(content, m_mainPath);
     if (!didRead) {
-        std::cerr << "Failed to load vertex shader! " << m_mainPath.c_str() << std::endl;
+        std::cerr << "Failed to load vertex shader! " << (m_mainPath.string()) << std::endl;
         return COMPILE_CODE_FAILED_TO_READ_VERTEX;
     }
     u32 newShaderId = 0;
-    std::string outVert {};
-    std::string outFrag {};
-    i32 code = ParseShaderToGLSL(outVert, outFrag, content);
-
-    if (code != 0) {
-        std::cout << "[Shader] Failed to parse shader code!" << std::endl;
-        return code;
+    i32 code = 0;
+    if (m_isCompute) {
+        code = CompileComputeGLSL(m_ShaderID, content);
     }
-
-    // std::string vertexCode;
-    // std::string fragmentCode;
-    // bool didReadVert = AssetManager::ReadStringContent(vertexCode, m_mainPath.c_str());
-    // bool didReadFrag = AssetManager::ReadStringContent(fragmentCode, m_fragmentPath.c_str());
-    // if (!didReadVert) {
-    //     std::cerr << "Failed to load vertex shader! " << m_mainPath.c_str() << std::endl;
-    //     return COMPILE_CODE_FAILED_TO_READ_VERTEX;
-    // }
-    // if (!didReadFrag) {
-    //     std::cerr << "Failed to load fragment shader! " << m_fragmentPath.c_str() << std::endl;
-    //     return COMPILE_CODE_FAILED_TO_READ_FRAGMENT;
-    // }
-
-    code = CompileGLSLCode(newShaderId, outVert, outFrag);
-    if (code != 0) {
-        return code;
+    else {
+        std::string outVert {};
+        std::string outFrag {};
+        code = ParseShaderToGLSL(outVert, outFrag, content);
+        if (code != 0) {
+            std::cout << "[Shader] Failed to parse shader code!" << std::endl;
+            return code;
+        }
+        code = CompileVertexAndFragmentGLSL(newShaderId, outVert, outFrag);
+        if (code != 0) {
+            return code;
+        }
     }
     if (newShaderId != 0) {
 
@@ -126,24 +132,28 @@ i32 Shader::Recompile() {
 
 i32 Shader::CompileCustomShader() {
     std::string content;
-    bool didRead = AssetManager::ReadStringContent(content, m_mainPath.c_str());
+    bool didRead = AssetManager::ReadStringContent(content, m_mainPath);
     if (!didRead) {
-        std::cerr << "Failed to load vertex shader! " << m_mainPath.c_str() << std::endl;
+        std::cerr << "Failed to load vertex shader! " << (m_mainPath.string())  << std::endl;
         return COMPILE_CODE_FAILED_TO_READ_VERTEX;
     }
-    std::string outVert {};
-    std::string outFrag {};
-    i32 code = ParseShaderToGLSL(outVert, outFrag, content);
-
-    if (code != 0) {
-        std::cout << "[Shader] Failed to parse shader code!" << std::endl;
-        return code;
+    i32 code = 0;
+#ifdef LOG_SHADER_RECOMPILATION
+    printf("[Shader] Compiling IsCompute? %s \n", BOOL_TO_STR_IN_PLACE(m_isCompute));
+#endif
+    if (m_isCompute) {
+         code = CompileComputeGLSL(m_ShaderID, content);
     }
-    // std::cout << "Shaders: \n" << outVert << "\n\n" << outFrag << std::endl;
-    // return 1;
-
-    code = CompileGLSLCode(m_ShaderID, outVert, outFrag);
-
+    else {
+        std::string outVert {};
+        std::string outFrag {};
+        code = ParseShaderToGLSL(outVert, outFrag, content);
+        if (code != 0) {
+            std::cout << "[Shader] Failed to parse shader code!" << std::endl;
+            return code;
+        }
+         code = CompileVertexAndFragmentGLSL(m_ShaderID, outVert, outFrag);
+    }
 #ifdef LOG_SHADER_RECOMPILATION
     if (code == 0) {
         std::cout << "[Shader] compiled: " << m_name  << " id: " <<  m_ShaderID << std::endl;
@@ -159,17 +169,17 @@ i32 Shader::CompileCustomShader() {
 i32 Shader::CompileRawGLSL() {
     std::string vertexCode;
     std::string fragmentCode;
-    bool didReadVert = AssetManager::ReadStringContent(vertexCode, m_mainPath.c_str());
-    bool didReadFrag = AssetManager::ReadStringContent(fragmentCode, m_fragmentPath.c_str());
+    bool didReadVert = AssetManager::ReadStringContent(vertexCode, m_mainPath);
+    bool didReadFrag = AssetManager::ReadStringContent(fragmentCode, m_fragmentPath);
     if (!didReadVert) {
-        std::cerr << "Failed to load vertex shader! " << m_mainPath.c_str() << std::endl;
+        std::cerr << "Failed to load vertex shader! " << (m_mainPath.string()) << std::endl;
         return COMPILE_CODE_FAILED_TO_READ_VERTEX;
     }
     if (!didReadFrag) {
-        std::cerr << "Failed to load fragment shader! " << m_fragmentPath.c_str() << std::endl;
+        std::cerr << "Failed to load fragment shader! " << (m_fragmentPath.string()) << std::endl;
         return COMPILE_CODE_FAILED_TO_READ_FRAGMENT;
     }
-    auto code = CompileGLSLCode(m_ShaderID, vertexCode, fragmentCode);
+    auto code = CompileVertexAndFragmentGLSL(m_ShaderID, vertexCode, fragmentCode);
     return code;
 }
 
@@ -262,7 +272,7 @@ int Shader::ParseShaderToGLSL(std::string& out_vert, std::string& out_frag, cons
     const imax len = fileContent.size();
     bool foundVertex = false;
     bool foundFragment = false;
-    i32 version = 320;
+    i32 version = 460; // read from top level declaration
     std::string wordVersion = "version";
     std::string wordSection = "section";
     std::string wordEndSection = "endsection";
@@ -291,10 +301,9 @@ int Shader::ParseShaderToGLSL(std::string& out_vert, std::string& out_frag, cons
                         return COMPILE_CODE_NOT_FOUND_VERSION_DIGITS;
                     }
                     version = ReadNumber(strPtr, i, len);
-                    i = SkipToNextLine(strPtr, i, len);
                     out_vert = std::string("#version ") + std::to_string(version) + " core\n";
                     out_frag = std::string("#version ") + std::to_string(version) + " core\n";
-
+                    i = SkipToNextLine(strPtr, i, len)-1;
                 }
                 // start of the #section
                 else if (CheckWord(strPtr, i+1, len, wordSection)) {
@@ -332,7 +341,8 @@ int Shader::ParseShaderToGLSL(std::string& out_vert, std::string& out_frag, cons
                 }
                 break;
         }
-    }
+    } // for loop end
+
     if (!foundVertex) {
         return COMPILE_CODE_NOT_FOUND_VERTEX;
     }
@@ -344,9 +354,33 @@ int Shader::ParseShaderToGLSL(std::string& out_vert, std::string& out_frag, cons
     return returnCode;
 }
 
+i32 Shader::CompileComputeGLSL(u32& newId, const std::string& mainCode) {
+    const char* strMain = mainCode.c_str();
+    GLint codeLength = mainCode.length();
+    GLuint idMain = glCreateShader(GL_COMPUTE_SHADER);
+    glShaderSource(idMain, 1, &strMain, &codeLength);
+    glCompileShader(idMain);
+    if (!CheckCompileErrors(idMain, TYPE_VERTEX)) {
+        glDeleteShader(idMain);
+        return 3;
+    }
 
+    newId = glCreateProgram();
+    glAttachShader(newId, idMain);
+    glLinkProgram(newId);
 
-i32 Shader::CompileGLSLCode(u32& newId, const std::string& vertexCode, const std::string& fragmentCode) {
+    bool success = CheckCompileErrors(newId, TYPE_PROGRAM);
+    if (!success) {
+        glDeleteProgram(newId);
+        newId = 0;
+        return 10;
+    }
+    // Always detach and delete intermediate shader objects after linking
+    glDeleteShader(idMain);
+    return 0;
+}
+
+i32 Shader::CompileVertexAndFragmentGLSL(u32& newId, const std::string& vertexCode, const std::string& fragmentCode) {
     const char* strVert = vertexCode.c_str();
     const char* strFrag = fragmentCode.c_str();
 
@@ -440,7 +474,7 @@ void Shader::SetVec2(const std::string& name, const vec2 v) const {
         glUniform2fv(loc, 1, (const float*)v);
     }
     else {
-        std::cerr << " FAILED TO SET VEC 2 " << m_name << "   " << name << std::endl;
+        std::cerr << "[Shader] Failed set vec2: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
     }
 }
 
@@ -449,12 +483,18 @@ void Shader::SetVec3(const std::string& name, const vec3 v) const {
     if (loc >= 0) {
         glUniform3fv(loc, 1, (const float*)v);
     }
+    else {
+        std::cerr << "[Shader] Failed set vec3: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
+    }
 }
 
 void Shader::SetVec4(const std::string& name, const vec4 v) const {
     i32 loc = glGetUniformLocation(m_ShaderID, name.c_str());
     if (loc >= 0) {
         glUniform4fv(loc, 1, (const float*)v);
+    }
+    else {
+        std::cerr << "[Shader] Failed set vec4: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
     }
 }
 
@@ -480,12 +520,12 @@ bool Shader::GetAcceptsLighting() const {
 }
 
 
-std::string& Shader::GetVertexPath() {
-    return m_mainPath;
+std::string Shader::GetVertexPath() {
+    return m_mainPath.string();
 }
 
-std::string& Shader::GetFragmentPath() {
-    return m_fragmentPath;
+std::string Shader::GetFragmentPath() {
+    return m_fragmentPath.string();
 }
 
 // endregion

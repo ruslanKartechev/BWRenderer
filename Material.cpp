@@ -20,16 +20,17 @@ void Material::SetVectorDefinition(const std::string& name, vector4 value) {
         }
     }
     vectorsDefinitions.emplace_back(name, value);
-
 }
-void Material::SetTextureDefinition(const std::string& name, std::string value, i32 binding) {
+
+
+void Material::SetTextureDefinition(const std::string& propertyName, Handle handle, i32 binding) {
     for (auto& pair : texturesDefinitions) {
-        if (name.compare(pair.first) == 0) {
-            pair.second = std::pair(value, binding);
+        if (propertyName.compare(pair.first) == 0) {
+            pair.second = NameBindingPair(handle, binding);
             return;
         }
     }
-    texturesDefinitions.emplace_back(name, NameBindingPair{value, binding});
+    texturesDefinitions.emplace_back(propertyName, NameBindingPair{handle, binding});
 }
 
 

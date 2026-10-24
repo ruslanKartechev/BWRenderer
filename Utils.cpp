@@ -1,0 +1,34 @@
+#include "Utils.h"
+#include <algorithm>
+#include <filesystem>
+
+f32 SmoothStep(f32 edge0, f32 edge1, f32 x) {
+    f32 t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+
+int TrueMod(int coord, int size) {
+    int shiftedValue = coord + (size / 2);
+    return (shiftedValue % size + size) % size;
+}
+
+
+std::string wchar_to_string(const wchar_t* wide_str) {
+    // if (!wide_c_str)
+    //     return "";
+    // size_t converted_chars = 0;
+    // size_t err  = wcstombs_s(&converted_chars, nullptr, wide_c_str, 0);
+    // if (err != 0 || converted_chars == 0) {
+    //     return ""; // Failed to convert ..
+    // }
+    // std::string result(converted_chars-1, '\0');
+    // err = wcstombs_s(&converted_chars, &result[0], converted_chars, wide_c_str, _TRUNCATE);
+    // if (err != 0) {
+    //     return ""; // Conversion failed
+    // }
+    // return result;
+
+    return std::filesystem::path(wide_str).string();
+}
+

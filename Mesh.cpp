@@ -443,3 +443,65 @@ void Mesh_Print(Mesh& mesh) {
         printf("%f, ", vd);
     }
 }
+
+
+
+
+
+template <typename T>
+struct CombinedArray {
+    T* data;
+    size_t count;
+};
+
+template <typename T>
+CombinedArray<T> CombineAndFree(T* arr1, size_t size1, T* arr2, size_t size2) {
+    size_t totalCount = size1 + size2;
+    T* combined = new T[totalCount];
+
+    std::copy(arr1, arr1 + size1, /* DESTINATION LAST !*/  combined);
+    std::copy(arr2, arr2 + size2, /* DESTINATION LAST !*/  combined + size1);
+
+    delete[] arr1;
+    delete[] arr2;
+
+    return { combined, totalCount };
+}
+
+
+CombinedMeshIndexPair Mesh_AddIntoCombined(CombinedMesh& uberMesh, Mesh& addedMesh) {
+    auto& indexData = uberMesh.indices.emplace_back();
+
+    // How many actual vertices are there before adding
+    i32 currentVertexCount = 0;
+    if (uberMesh.mesh.stride > 0) { // stride = 0 means this is the first mesh
+        currentVertexCount = uberMesh.mesh.vertexDataCount / uberMesh.mesh.stride;
+    } else {
+        uberMesh.mesh.stride = addedMesh.stride;
+        uberMesh.mesh.startIndexVertex = addedMesh.startIndexVertex;
+        uberMesh.mesh.startIndexUV = addedMesh.startIndexUV;
+        uberMesh.mesh.startIndexNormals = addedMesh.startIndexNormals;
+        uberMesh.mesh.startIndexTangent = addedMesh.startIndexTangent;
+        uberMesh.mesh.startIndexColor = addedMesh.startIndexColor;
+    }
+
+    indexData.vertexStartIdx = currentVertexCount;
+    indexData.indexStartIdx = uberMesh.mesh.indexCount;
+    indexData.indexCount = addedMesh.indexCount;
+
+    // Shift the indices for the subsequent mesh (starting point is different)
+    for (i32 i = 0; i < addedMesh.indexCount; i++) {
+        addedMesh.indexData[i] += currentVertexCount;
+    }
+    CombinedArray<f32> vertexCombined = CombineAndFree<f32>(uberMesh.mesh.vertexData, uberMesh.mesh.vertexDataCount, addedMesh.vertexData, addedMesh.vertexDataCount);
+    CombinedArray<i32> indexCombined = CombineAndFree<i32>(uberMesh.mesh.indexData, uberMesh.mesh.indexCount, addedMesh.indexData, addedMesh.indexCount);
+
+    uberMesh.mesh.vertexData = vertexCombined.data;
+    uberMesh.mesh.vertexDataCount = (i32)vertexCombined.count;
+
+    uberMesh.mesh.indexData = indexCombined.data;
+    uberMesh.mesh.indexCount = (i32)indexCombined.count;
+
+    CombinedMeshIndexPair pair = indexData;
+    return pair;
+}

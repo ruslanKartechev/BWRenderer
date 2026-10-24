@@ -9,7 +9,7 @@ Transform& GameScene::GetCameraTransform() {
 }
 
 Transform& GameScene::GetTransformForObject(Handle& objectHandle) {
-    RenderObject& obj = worldObjectsPool.GetItemRef(objectHandle);
+    RenderObject& obj = renderObjects.GetItemRef(objectHandle);
     return transforms.GetItemRef(obj.hTransform);
 }
 
@@ -20,29 +20,57 @@ Transform& GameScene::GetTransformForObject(Handle& objectHandle) {
  * @param hMaterial Handle to the material used
  * @return handle to the new RenderObject
  */
-Handle GameScene::NewObject_SingleSubMesh(const char *name,
+ObjectHandle GameScene::NewObject_SingleSubMesh(const char *name,
     Handle hMesh,
     vec3 position,
     vec3 rotation,
     vec3 scale,
     Handle hMaterial)
 {
-
-    Handle handleRenderObj = worldObjectsPool.GetFreeHandle();
-    Handle handleTransform = transforms.GetFreeHandle();
-    Transform &tr = transforms.GetItemRef(handleTransform);
-    RenderObject &obj = worldObjectsPool.GetItemRef(handleRenderObj);
+    Handle handleTransform{};
+    Transform& tr = transforms.GetNewObjectAndHandle(handleTransform);
 
     Transform_Init(tr);
-    obj.hTransform = handleTransform;
-    obj.AppendNewMeshAndShader(hMesh, hMaterial);
-    GL_AllocateGraphicsForObject(obj, Engine::GetInstance()->assetManager);
-
     Transform_SetLocalScaleVec(tr, scale);
     Transform_SetLocalPositionVec(tr, position);
     Transform_SetRotationEulerVec(tr, rotation);
+
+    ObjectHandle hObj{};
+    RenderObject& obj = renderObjects.GetNewObjectAndHandle(hObj);
+    obj.hTransform = handleTransform;
+    obj.AppendNewMeshAndShader(hMesh, hMaterial);
+    GL_AllocateGraphicsForObject(obj, Engine::Self()->assetManager);
+
     obj.SetName(name);
-    return handleRenderObj;
+    return hObj;
 }
+
+/**
+ * Creates a new RenderObject and assigns a renderSubMesh with a given mesh and shader
+ * @param name Name of the object
+ * @param hMesh Handle for existing mesh
+ * @param hMaterial Handle to the material used
+ * @return handle to the new RenderObject
+ */
+ObjectHandle GameScene::NewObject_SingleSubMesh(const char *name,
+    Handle hMesh,
+    vec3 position,
+    Handle hMaterial)
+{
+    Handle handleTransform{};
+    Transform& tr = transforms.GetNewObjectAndHandle(handleTransform);
+
+    Transform_Init(tr);
+    Transform_SetLocalPositionVec(tr, position);
+    ObjectHandle hObj{};
+    RenderObject& obj = renderObjects.GetNewObjectAndHandle(hObj);
+    obj.hTransform = handleTransform;
+    obj.AppendNewMeshAndShader(hMesh, hMaterial);
+    GL_AllocateGraphicsForObject(obj, Engine::Self()->assetManager);
+
+    obj.SetName(name);
+    return hObj;
+}
+
 
 

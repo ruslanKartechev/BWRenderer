@@ -3,7 +3,7 @@
 #include "GameScene.h"
 #include "AssetManager.h"
 #include "ProjectSettings.h"
-#include "ShaderWatcher.h"
+#include "FileWatcher.h"
 #include "myGui.h"
 #include "Script.h"
 
@@ -17,7 +17,7 @@ public :
     // region Core Components
     AssetManager assetManager = {};
     GameScene scene = {};
-    ShaderWatcher shaderWatcher = {};
+    FileWatcher fileWatcher = {};
     ProjectSettings settings = {};
     MyGui gui = {};
 
@@ -27,15 +27,18 @@ public :
 
     // core Metrics
     f64 runningTime;
-    f32 deltaTime;
     u64 frameCount;
-
     // endregion
 
-    static Engine* GetInstance();
+    static Engine* Self();
 
-    void UpdateSettings();
+    bool UpdateSettings();
 
+    bool UpdateShadersList(bool forceAll);
+
+    void ReassignShaderHandles();
+
+    bool LoadSkybox(Skybox& skybox, const std::string& textureName, bool setAsDefaultSkybox);
 
 private:
     static Engine* self;

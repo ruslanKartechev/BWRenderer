@@ -5,7 +5,7 @@
 
 class AssetManager;
 
-class ScriptTerrainGame{
+class ScriptTerrain{
 public:
     void Create();
     void Start();
@@ -16,8 +16,4 @@ public:
     void PhysicsUpdate(f32 deltaTime);
     void GUIUpdate(f32 deltaTime);
 
-private:
-    void RegenTerrain();
-    void InitTreesInstanceBuffer();
-    void PlaceTreesOnTerrain(Terrain& terrain, Transform& terrainTransform);
 };

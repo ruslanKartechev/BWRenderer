@@ -1,5 +1,4 @@
-#version 450 core
-
+#version 460 core
 #section Vertex
 
 layout (location = 0) in vec3 position;
@@ -12,7 +11,7 @@ out vec2 v_uv;
 out vec3 out_normal;
 out vec3 FragPos;
 
-//uniform mat4 MATRIX_MODEL;
+
 uniform mat4 MATRIX_VIEW;
 uniform mat4 MATRIX_PROJECTION;
 uniform vec4 _COLOR_TINT;

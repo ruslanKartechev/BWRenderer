@@ -49,13 +49,13 @@ add_executable( RenderGL  WIN32  main.cpp
         GraphicsGL.h
         Material.cpp
         Material.h
-        RenderSubMesh.h
+        RenderMesh.h
         Uniforms.h
         Skybox.h
         Camera.cpp
         Camera.h
-        ShaderWatcher.h
-        ShaderWatcher.cpp
+        FileWatcher.h
+        FileWatcher.cpp
 
         Engine.cpp
         Engine.h
@@ -64,15 +64,14 @@ add_executable( RenderGL  WIN32  main.cpp
         ProjectSettings.cpp
         vector4.h
         RenderMode.h
-        InstancedBuffer.cpp
-        InstancedBuffer.h
+        Instancing.h
         terrain.cpp
         terrain.h
         NoiseGenerator.cpp
         NoiseGenerator.h
         uiObject.cpp
         uiObject.h
-        NoiseData.h
+        TerrainHeightData.h
         SplatMapData.h
         myGui.cpp
         myGui.h
@@ -80,10 +79,22 @@ add_executable( RenderGL  WIN32  main.cpp
         ProgramWindow.h
         Script.h
 
-        Scripts/ScriptTerrainGame.cpp
-        Scripts/ScriptTerrainGame.h
+        Scripts/ScriptTerrain.cpp
+        Scripts/ScriptTerrain.h
         Scripts/ScriptCameraControls.cpp
         Scripts/ScriptCameraControls.h
+        BiomData.cpp
+        BiomData.h
+        Utils.cpp
+        Utils.h
+        TerrainConfig.cpp
+        TerrainConfig.h
+        ClipmapMesh.h
+        VegetationGenerator.cpp
+        VegetationGenerator.h
+        FileParser.cpp
+        FileParser.h
+        FileEntry.h
 )
 
 

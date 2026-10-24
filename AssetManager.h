@@ -20,8 +20,7 @@ public:
     ShaderHandle shaderLightDebug;
     ShaderHandle shaderScreenRenderTexture;
     ShaderHandle shaderTerrain;
-    ShaderHandle uiQuad;
-
+    ShaderHandle shaderUIQuad;
     // Dev
     ShaderHandle shaderDepthOnly;
     ShaderHandle shaderNormalsOnly;
@@ -38,7 +37,6 @@ public:
 
     // Default Materials
     MaterialHandle materialDebug;
-    MaterialHandle materialSkybox;
     MaterialHandle materialDefault3d;
     MaterialHandle materialDefault2d;
 
@@ -56,6 +54,7 @@ public:
     // Default Textures
     TextureHandle defaultWhiteTexture = {};
     TextureHandle defaultNormal = {};
+    TextureHandle skyboxTexture = {};
 
     // Per-type data storage
     SlotMap<Shader> shaders = {};
@@ -63,32 +62,41 @@ public:
     SlotMap<Texture> textures = {};
     SlotMap<Mesh> meshes = {};
 
-    static std::string GetGlobalPath(const char* resourcesPath);
+    static std::string GetGlobalPath(const std::filesystem::path& path);
+
     static std::string GetProjectSettingsPath();
+    static std::string GetShadersListPath();
+    static std::string GetGraphicsSettingsPath();
+    static std::string GetWorldSettingsPath();
 
-    static std::string GetGlobalPathTextures(const char* resourcesPath);
 
-    static std::string GetGlobalPathShader(const char* resourcesPath);
+    static std::string GetGlobalPathTextures(const std::filesystem::path& path);
 
-    static std::string GetGlobalPathModel(const char* resourcesPath);
+    static std::string GetGlobalPathShader(const std::filesystem::path& path);
 
-    static bool ReadStringContent(std::string& content, const char* path);
+    static std::string GetGlobalPathModel(const std::filesystem::path& path);
 
-    bool LoadTexturesForMaterials(Material& material);
+    static bool ReadStringContent(std::string& content, const std::filesystem::path& path);
 
-    int LoadModelsFromFbx(const char* path, GameScene& gameScene, std::vector<Handle>& objectsHandles);
-
-    int LoadDefinitions(const char* path, std::vector<ObjectDefinition>& newMeshHandles);
+    int LoadObjectDefinitions(const std::filesystem::path path, std::vector<ObjectDefinition>& newMeshHandles);
 
     /**
      * @param texture reference to a pre-allocated texture Object
      * @param relativePath Path to file relative in Resources Folder
      * @param uploadToGPU Upload immediately to GPU memory (GL) and free CPU resources ?
-     * @return true if successfully read the file, false otherswise
+     * @return true if successfully read the file, false otherwise
      */
-    static bool LoadTextureAtPath(Texture& texture, const char* relativePath, bool uploadToGPU);
+    static bool LoadTextureAtPath(Texture& texture, const std::filesystem::path& path, bool uploadToGPU);
 
-    static bool LoadTextureCubeMap6Face(Texture& texture, std::vector<std::string>& facePaths);
+    /**
+  * @param texture reference to a pre-allocated texture Object
+  * Example: "Textures/Skybox" + nx/ny/nz/px/py/pz .(format type)
+  * Format: 0-png, 1-jpg, 2-tga
+  * @return true if successfully read the file, false otherwise
+  */
+    static bool LoadCubemapSeparateAs6Texture(Texture& texture, const std::filesystem::path& basePath, i32 format);
+
+    static bool LoadTextureCubeMap6Face(Texture& texture, const std::vector<std::filesystem::path>& facePaths);
 
     Texture& GetNewTextureObject(Handle& outHandle);
 

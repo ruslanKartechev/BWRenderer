@@ -1,9 +1,8 @@
 #pragma once
-
 #include <string>
 #include <cglm/cglm.h>
 #include "MyTypes.h"
-
+#include <filesystem>
 
 class Shader {
 public:
@@ -26,7 +25,7 @@ public:
     // Destructor clears the program from GPU memory
     ~Shader();
 
-    void SetName(const char* shaderName, bool pathFromName = true);
+    void SetName(const char* shaderName);
     void SetNameAndPathSeparate(const char* shaderName, const char* vertex, const char* fragment);
     void SetNameAndPath(const char* shaderName, const char* path);
 
@@ -44,11 +43,11 @@ public:
 
     [[nodiscard]] i32 GetUniformLocation(const char* name);
 
-    [[nodiscard]] std::string& GetName();
+    [[nodiscard]] std::string GetName();
 
-    [[nodiscard]] std::string& GetVertexPath();
+    [[nodiscard]] std::string GetVertexPath();
 
-    [[nodiscard]] std::string& GetFragmentPath();
+    [[nodiscard]] std::string GetFragmentPath();
 
 
 
@@ -70,21 +69,25 @@ public:
 
     void SetTexture(const std::string& name, i32 textureID) const;
 
+    bool IsCompute() const;
+
 private:
     // Helper function to check compilation/linking errors
     static bool CheckCompileErrors(unsigned int shaderID, int type);
 
     static int ParseShaderToGLSL(std::string& out_vert, std::string& out_frag, const std::string fileContent);
 
-    static i32 CompileGLSLCode(u32& newId, const std::string& m_vertexPath, const std::string& m_fragmentPath);
+    static i32 CompileVertexAndFragmentGLSL(u32& newId, const std::string& vertexCode, const std::string& fragmentCode);
+    static i32 CompileComputeGLSL(u32& newId, const std::string& code);
 
 
     std::string m_name;
-    std::string m_mainPath;
-    std::string m_fragmentPath;
-    bool m_isCompiled;
-    bool m_hasErrors;
-    bool m_acceptsLighting;
+    std::filesystem::path m_mainPath;
+    std::filesystem::path m_fragmentPath;
+    bool m_isCompiled {false};
+    bool m_hasErrors {false};
+    bool m_acceptsLighting {false};
+    bool m_isCompute {false};
 
     u32 m_ShaderID = 0;
 };

@@ -7,18 +7,21 @@
 #include "Terrain.h"
 #include "cglm/cglm.h"
 #include "Mesh.h"
+#include "GameTime.h"
+#include <cstddef>
 
 #define DRAW_DEBUG_TERRAIN_COLORS
+#define LOG_INIT_PROPERTIES
 
 
 static RenderTarget renderTarget = {};
 static PostProcessStack ppStack = {};
-static std::vector<std::shared_ptr<InstancedBuffer> > InstancedBuffers = {};
 
 
 static constexpr u32 RENDER_TEX_TYPE = GL_FLOAT;
 static constexpr i32 RENDER_TEX_STORE_FORMAT = GL_RGBA16F;
 static constexpr u32 RENDER_TEX_IN_FORMAT = GL_RGBA;
+static i32 GL_SSBO_INDEX = 0;
 
 
 // region Helpers
@@ -79,7 +82,7 @@ void GL_RenderPostProcessBufferToScreen(const PostProcessStack& stack,
 
 
 // region Materials
-void GL_InitMaterialParametersDefault3D(Material& material) {
+void GL_InitMaterialParametersDefault3D(Material& material, AssetManager& assets) {
     material.shaderName = Shader_DefaultDeferredG;
     const f32 shade = 0.96f;
     material.SetVectorDefinition(ID_COLOR_TINT, {shade, shade, shade, 1.0});
@@ -88,9 +91,9 @@ void GL_InitMaterialParametersDefault3D(Material& material) {
     material.SetFloatDefinition(ID_METALLIC, .1f);
     material.SetFloatDefinition(ID_SSR_POWER, 0.0f);
 
-    material.SetTextureDefinition(ID_BASE_MAP, "default_white", 0);
-    material.SetTextureDefinition(ID_NORMAL_MAP, "default_normal", 1);
-    material.SetTextureDefinition(ID_SKYBOX_CUBEMAP, "Skybox", 2);
+    material.SetTextureDefinition(ID_BASE_MAP, assets.defaultWhiteTexture, 0);
+    material.SetTextureDefinition(ID_NORMAL_MAP, assets.defaultNormal, 1);
+    material.SetTextureDefinition(ID_SKYBOX_CUBEMAP, assets.skyboxTexture, 2);
 
     material.SetVectorDefinition(ID_BASE_MAP_TO, {1.0f, 1.0f, 0.0f, 0.0f});
 }
@@ -100,40 +103,25 @@ void GL_InitDefaultMaterials(AssetManager& assets) {
     // Default 3D
     {
         auto& material = assets.materials.GetNewObjectAndHandle(assets.materialDefault3d);
-        GL_InitMaterialParametersDefault3D(material);
+        GL_InitMaterialParametersDefault3D(material, assets);
         GL_InitMaterialProperties(material, assets);
-    }
-    // Default 2d
-    {
-        auto& material = assets.materials.GetNewObjectAndHandle(assets.materialDefault2d);
-        material.shaderName = "Default2D";
-        material.SetVectorDefinition(ID_COLOR_TINT, {0.9f, 0.9f, 0.9f, 1.0});
-        GL_InitMaterialProperties(material, assets);
-    }
-    // Debug Shader
-    {
-        auto& material = assets.materials.GetNewObjectAndHandle(assets.materialDebug);
-        material.shaderName = "DebugShader";
-        GL_InitMaterialProperties(material, assets);
-    }
-    // Skybox
-    {
-        auto& material = assets.materials.GetNewObjectAndHandle(assets.materialSkybox);
-        material.shaderName = Shader_SkyboxDefault;
-        material.SetTextureDefinition(ID_SKYBOX_CUBEMAP, "Skybox", 0);
-        material.SetFloatDefinition(ID_SKYBOX_BRIGHTNESS, 0.5f);
     }
 }
 
-
 void GL_InitMaterialProperties(Material& material,
                                AssetManager& assets) {
-    material.didInit = true;
+#ifdef LOG_INIT_PROPERTIES
     std::cout << "\n[Graphics][MaterialProperties] Shader: " << material.shaderName << std::endl;
-    material.shaderHandle = assets.FindShaderByName(material.shaderName.c_str());
+#endif
 
+    material.didInit = true;
     if (material.shaderHandle.IsEmpty()) {
+        material.shaderHandle = assets.FindShaderByName(material.shaderName.c_str());
+    }
+    if (material.shaderHandle.IsEmpty()) {
+#ifdef LOG_INIT_PROPERTIES
         std::cerr << "[Graphics] Failed to find shader: " << material.shaderName << std::endl;
+#endif
         return;
     }
     auto& shader = assets.shaders.GetItemRef(material.shaderHandle);
@@ -143,14 +131,18 @@ void GL_InitMaterialProperties(Material& material,
     for (auto i = 0; i < material.floatsDefinitions.size(); i++) {
         auto& paramName = material.floatsDefinitions[i].first;
         u32 uniformLocation = glGetUniformLocation(shaderId, paramName.c_str());
+#ifdef LOG_INIT_PROPERTIES
         std::cout<<"[Material.Float] [shader "<<shaderId<<"] Name: "<<paramName<<", uniformLocation: "<<uniformLocation<<std::endl;
+#endif
         material.floats.emplace_back(uniformLocation, material.floatsDefinitions[i].second);
     }
 
     for (auto i = 0; i < material.vectorsDefinitions.size(); i++) {
         auto& paramName = material.vectorsDefinitions[i].first;
         i32 uniformLocation = glGetUniformLocation(shaderId, paramName.c_str());
+#ifdef LOG_INIT_PROPERTIES
         std::cout << "[Material.Vector] [shader " << shaderId << "] Name: " << paramName << ", uniformLocation: " << uniformLocation << std::endl;
+#endif
         material.vectors.emplace_back(uniformLocation, material.vectorsDefinitions[i].second);
     }
 
@@ -158,33 +150,40 @@ void GL_InitMaterialProperties(Material& material,
         assets.GetDefault3D();
         auto& paramName = material.texturesDefinitions[i].first;
         auto& nameBindingPair = material.texturesDefinitions[i].second;
-        auto& assetName = nameBindingPair.first;
-        i32 uniformLocation = nameBindingPair.second;
 
-        Handle textureHandle = {};
-        if (assetName.empty()) {
-            textureHandle.Copy(assets.defaultWhiteTexture);
-        }
-        else {
-            textureHandle = assets.FindTextureByName(assetName.c_str());
-        }
-
+        TextureHandle textureHandle = nameBindingPair.assetHandle;
+        i32 uniformLocation = nameBindingPair.binding;
         if (textureHandle.IsEmpty()) {
             textureHandle.Copy(assets.defaultWhiteTexture);
-            if (!assetName.empty()) {
-                std::cerr << "[Material.Texture] Failed to find texture: '" << assetName << "'" << std::endl;
-            }
         }
-        else {
-            std::cout<<"[Material.Texture] Found Texture: " << assetName<<std::endl;
-        }
-
         material.textures.emplace_back(uniformLocation, MaterialTextureProp(textureHandle, uniformLocation));
-        std::cout << "[Material.Texture] [shader " << shaderId << "] Param: " << paramName << " Asset: " << assetName << " uniformLocation: " << uniformLocation << std::endl;
+#ifdef LOG_INIT_PROPERTIES
+        std::cout << "[Material.Texture] [shader " << shaderId << "] Param: " << paramName << " uniformLocation: " << uniformLocation << std::endl;
+#endif
     }
     glUseProgram(0);
+}
 
-    std::cout << std::endl << std::endl;
+
+void GL_UpdateFloatProperty(Shader& shader, const char* name, const f32 value) {
+    auto shaderId = shader.GetShaderId();
+    glUseProgram(shaderId);
+    shader.SetFloat(name, value);
+    glUseProgram(0);
+}
+
+void GL_UpdateVector3Property(Shader& shader, const char* name, const vec3 value) {
+    auto shaderId = shader.GetShaderId();
+    glUseProgram(shaderId);
+    shader.SetVec3(name, value);
+    glUseProgram(0);
+}
+
+void GL_UpdateVector4Property(Shader& shader, const char* name, const vec4 value) {
+    auto shaderId = shader.GetShaderId();
+    glUseProgram(shaderId);
+    shader.SetVec4(name, value);
+    glUseProgram(0);
 }
 
 // endregion
@@ -293,10 +292,7 @@ void GL_BuildPostProcessStack(PostProcessStack& stack,
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, stack.postProcessB_DepthTex, 0);
     }
-
-
     // Bloom
-
     // Bloom effect FBOs
     constexpr i32 MIP_LEVELS = 5;
     stack.bloomMipmaps.reserve(MIP_LEVELS + 1);
@@ -400,8 +396,8 @@ void GL_BuildRenderTarget(RenderTarget& target,
 }
 
 
-void GL_InitGraphics(i32 width,
-                     i32 height) {
+void GL_InitGraphics(i32 width, i32 height)
+{
     std::cout << "[Graphics] Init " << width << "height: " << height << std::endl;
     GL_BuildRenderTarget(renderTarget, width, height);
     GL_BuildPostProcessStack(ppStack, width, height);
@@ -411,8 +407,8 @@ void GL_InitGraphics(i32 width,
 
 
 // region Graphics Allocation
-void GL_AllocateGraphicsSkybox(RenderSubMesh& obj) {
-    f32 skyboxVertices[] = {
+void GL_AllocateGraphicsSkybox(RenderMesh& obj) {
+    f32 skyboxVertices[] = { // 24 vertices, because each cube side must have a unique vertex
         -1.0f, 1.0f, -1.0f,
         -1.0f, -1.0f, -1.0f,
         1.0f, -1.0f, -1.0f,
@@ -458,57 +454,6 @@ void GL_AllocateGraphicsSkybox(RenderSubMesh& obj) {
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(f32), (void*) 0);
     glBindVertexArray(0);
-}
-
-
-void GL_AllocateGraphicsMesh(RenderSubMesh& meshRenderData,
-                                AssetManager& assets) {
-    Mesh& mesh = assets.meshes.GetItemRef(meshRenderData.hMesh);
-
-    GLuint vao;
-    GLuint vbo;
-    GLuint ebo;
-
-    glGenVertexArrays(1, &vao);
-    glGenBuffers(1, &vbo);
-    glGenBuffers(1, &ebo);
-    glBindVertexArray(vao);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(f32) * mesh.vertexDataCount, mesh.vertexData, GL_DYNAMIC_DRAW);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(i32) * mesh.indexCount, mesh.indexData, GL_DYNAMIC_DRAW);
-
-    i32 strideBytes = mesh.stride * sizeof(f32);
-    i32 attributeIdx = 0;
-    glVertexAttribPointer(attributeIdx, 3, GL_FLOAT, GL_FALSE, strideBytes, (const void*)(mesh.startIndexVertex * sizeof(f32) )); // XYZ
-    glEnableVertexAttribArray(attributeIdx);
-    attributeIdx++;
-    if (mesh.startIndexUV >= 0) {
-        glVertexAttribPointer(attributeIdx, 2, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexUV * sizeof(f32) )); // UV
-        glEnableVertexAttribArray(attributeIdx);
-        attributeIdx++;
-    }
-    if (mesh.startIndexNormals >= 0) {
-        glVertexAttribPointer(attributeIdx, 3, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexNormals * sizeof(f32))); // XYZ normals
-        glEnableVertexAttribArray(attributeIdx);
-        attributeIdx++;
-    }
-    if (mesh.startIndexColor >= 0) {
-        glVertexAttribPointer(attributeIdx, 4, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexColor * sizeof(f32))); // RGBA
-        glEnableVertexAttribArray(attributeIdx);
-        attributeIdx++;
-    }
-    if (mesh.startIndexTangent >= 0) {
-        // Tangents
-        glVertexAttribPointer(attributeIdx, 3, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexColor * sizeof(f32))); // RGBA
-        glEnableVertexAttribArray(attributeIdx);
-        attributeIdx++;
-    }
-
-    glBindVertexArray(0);
-    meshRenderData.vao = vao;
-    meshRenderData.vbo = vbo;
-    meshRenderData.ebo = ebo;
 }
 
 
@@ -559,6 +504,49 @@ void GL_AllocateGUIQuad(UIObject& obj) {
 }
 
 
+
+void GL_AllocateMeshOnGPU(Mesh& mesh, GLuint& vao, GLuint& vbo, GLuint& ebo)
+{
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    glGenBuffers(1, &ebo);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(f32) * mesh.vertexDataCount, mesh.vertexData, GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(i32) * mesh.indexCount, mesh.indexData, GL_DYNAMIC_DRAW);
+
+    i32 strideBytes = mesh.stride * sizeof(f32);
+    i32 attributeIdx = 0;
+    glVertexAttribPointer(attributeIdx, 3, GL_FLOAT, GL_FALSE, strideBytes, (const void*)(mesh.startIndexVertex * sizeof(f32) )); // XYZ
+    glEnableVertexAttribArray(attributeIdx);
+    attributeIdx++;
+    if (mesh.startIndexUV >= 0) {
+        glVertexAttribPointer(attributeIdx, 2, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexUV * sizeof(f32) )); // UV
+        glEnableVertexAttribArray(attributeIdx);
+        attributeIdx++;
+    }
+    if (mesh.startIndexNormals >= 0) {
+        glVertexAttribPointer(attributeIdx, 3, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexNormals * sizeof(f32))); // XYZ normals
+        glEnableVertexAttribArray(attributeIdx);
+        attributeIdx++;
+    }
+    if (mesh.startIndexColor >= 0) {
+        glVertexAttribPointer(attributeIdx, 4, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexColor * sizeof(f32))); // RGBA
+        glEnableVertexAttribArray(attributeIdx);
+        attributeIdx++;
+    }
+    if (mesh.startIndexTangent >= 0) {
+        // Tangents
+        glVertexAttribPointer(attributeIdx, 3, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexColor * sizeof(f32))); // RGBA
+        glEnableVertexAttribArray(attributeIdx);
+        attributeIdx++;
+    }
+    glBindVertexArray(0);
+}
+
+
+
 void GL_AllocateClipmapMesh(ClipmapMesh& mesh, bool addUvs = false) {
     GLuint vao;
     GLuint vbo;
@@ -591,6 +579,7 @@ void GL_AllocateClipmapMesh(ClipmapMesh& mesh, bool addUvs = false) {
 
 }
 
+
 void GL_AllocateGraphicsTerrain(Terrain& terrain) {
     GL_AllocateClipmapMesh(terrain.centerMesh);
     GL_AllocateClipmapMesh(terrain.blockMesh);
@@ -606,13 +595,23 @@ void GL_AllocateGraphicsTerrain(Terrain& terrain) {
 }
 
 
+
+
+void GL_AllocateGraphicsMesh(RenderMesh& meshRenderData, AssetManager& assets) {
+    Mesh& mesh = assets.meshes.GetItemRef(meshRenderData.hMesh);
+    GL_AllocateMeshOnGPU(mesh, meshRenderData.vao, meshRenderData.vbo, meshRenderData.ebo);
+}
+
+
+
+
 void GL_AllocateGraphicsForObject(RenderObject& obj,
                                   AssetManager& assets) {
-    obj.subMeshses.reserve(1);
-    if (obj.subMeshses.size() < 1) {
-        obj.subMeshses.resize(1);
+    obj.renderMeshes.reserve(1);
+    if (obj.renderMeshes.size() < 1) {
+        obj.renderMeshes.resize(1);
     }
-    for (auto& meshRenderData: obj.subMeshses) {
+    for (auto& meshRenderData: obj.renderMeshes) {
         GL_AllocateGraphicsMesh(meshRenderData, assets);
     }
 }
@@ -632,12 +631,12 @@ void BindRenderTarget(const RenderTarget& target) {
 }
 
 
-void GL_BindMaterialTextures(Material& material, AssetManager& assets, bool log = false) {
+void GL_BindMaterialTextures(const Material& material, AssetManager& assets, bool log = false) {
     for (auto& texturePair: material.textures) {
         i32 binding = texturePair.first;
-        MaterialTextureProp& texProp = texturePair.second;
-        Texture& texture = assets.textures.GetItemRef(texProp.texHandle);
-        if (assets.textures.IsNullItem(texture)) {
+        Texture& texture = assets.textures.GetItemRef(texturePair.second.texHandle);
+        if (assets.textures.IsNullItem(texture))
+        {
             // std::cerr<<"Failed to load texture"<<std::endl;
             continue;
         }
@@ -659,19 +658,17 @@ void GL_BindMaterialTextures(Material& material, AssetManager& assets, bool log 
         }
         auto texBindingLocation = GL_TEXTURE0 + binding;
         glActiveTexture(texBindingLocation);
-        glBindTexture(type, texture.glHandle);
-        // if (log)
-        // {
-        //     printf("[R] [%s] texBindingLocation: %d, UniformBinding: %d, TextureHandleIndex %d, glHandle %d , size (%d,%d)\n",
-        //         texture.name, texBindingLocation, binding, texProp.texHandle.index, texture.glHandle, texture.width, texture.height);
-        // }
+        glBindTexture(type, texture.graphicsID);
     }
 }
 
-void GL_UseMaterial(Material& material,
-                    u32 shaderId,
-                    AssetManager& assets) {
+static void GL_UseMaterial(const Material& material,
+                    AssetManager& assets,
+                    Camera& camera,
+                    const Transform& cameraTransform) {
 
+    auto& shader = assets.shaders.GetItemRef(material.shaderHandle);
+    auto shaderId = shader.GetShaderId();
     glUseProgram(shaderId);
     for (auto& floatPair: material.floats) {
         glUniform1f(floatPair.first, floatPair.second);
@@ -680,6 +677,17 @@ void GL_UseMaterial(Material& material,
         vec4 vec = {vecPair.second.x, vecPair.second.y, vecPair.second.z, vecPair.second.w};
         glUniform4fv(vecPair.first, 1, (const f32*) vec);
     }
+    if (material.passCameraPosition) {
+        shader.SetVec3(ID_CAMERA_POSITION, cameraTransform.position);
+    }
+    if (material.passTime) {
+        shader.SetFloat(ID_UNIFORM_TIME, (f32)Time_GetTotal());
+    }
+    i32 view_Location = glGetUniformLocation(shaderId, ID_UNIFORM_VIEW);
+    i32 proj_Location = glGetUniformLocation(shaderId, ID_UNIFORM_PROJECTION);
+    glUniformMatrix4fv(view_Location, 1, GL_FALSE, (f32*)camera.viewMatrix);
+    glUniformMatrix4fv(proj_Location, 1, GL_FALSE, (f32*)camera.projectionMatrix);
+
     GL_BindMaterialTextures(material, assets);
 }
 
@@ -695,6 +703,7 @@ void GL_OpaquePass(GameScene& scene,
     Transform& globalLightTransform = scene.transforms.GetItemRef(scene.mainLight.transformHandle);
     vec3 cameraViewDir;
     vec3 mainLightDir;
+    vec3 camPosition = {cameraTransform.position[0], cameraTransform.position[1], cameraTransform.position[2]};
     Transform_GetFrw(cameraTransform, cameraViewDir);
     Transform_GetFrw(globalLightTransform, mainLightDir);
 
@@ -711,23 +720,25 @@ void GL_OpaquePass(GameScene& scene,
     glDisable(GL_BLEND);
 
     for (auto& objHandle: scene.activeWorldHandles) {
-        if (scene.worldObjectsPool.IsValid(objHandle) == false) {
+        if (scene.renderObjects.IsValid(objHandle) == false) {
             continue;
         }
-        RenderObject& obj = scene.worldObjectsPool.GetItemRef(objHandle);
+        RenderObject& obj = scene.renderObjects.GetItemRef(objHandle);
         Transform& transform = scene.transforms.GetItemRef(obj.hTransform);
 
-        for (auto& renderData: obj.subMeshses) {
+        for (auto& renderData: obj.renderMeshes) {
 
             Material& material = assets.materials.GetItemRef(renderData.hMaterial);
             Shader& shader = assets.GetShader(material.shaderHandle);
             Mesh& mesh = assets.meshes.GetItemRef(renderData.hMesh);
-            bool isNull = assets.shaders.IsNullItem(shader);
-            if (isNull) {
+
+            if (assets.shaders.IsNullItem(shader)) {
+                // Shader is null
                 continue;
             }
+
             auto shaderId = shader.GetShaderId();
-            GL_UseMaterial(material, shaderId, assets);
+            GL_UseMaterial(material, assets, camera, cameraTransform);
 
             i32 model_Location = glGetUniformLocation(shaderId, ID_UNIFORM_MODEL);
             i32 view_Location = glGetUniformLocation(shaderId, ID_UNIFORM_VIEW);
@@ -752,13 +763,14 @@ void GL_OpaquePass(GameScene& scene,
 }
 
 
-void ClearBackgroundNoSkyBox() {}
-
 
 void GL_SkyboxPass(GameScene& scene,
                    AssetManager& assets,
                    u32 frameBuffer) {
     auto& skybox = scene.skybox;
+    if (skybox.renderData.hMaterial.IsEmpty()) {
+        return;
+    }
     auto& skyboxMaterial = assets.materials.GetItemRef(skybox.renderData.hMaterial);
     auto& camera = scene.camera;
     auto& shader = assets.shaders.GetItemRef(skyboxMaterial.shaderHandle);
@@ -773,16 +785,7 @@ void GL_SkyboxPass(GameScene& scene,
 
     glDepthFunc(GL_LEQUAL);
     glUseProgram(shaderId);
-
-    if (!skyboxMaterial.textures.empty()) {
-        auto& texturePair = skyboxMaterial.textures[0];
-        auto& textureProp = texturePair.second;
-        auto& texture = assets.textures.GetItemRef(textureProp.texHandle);
-        if (!assets.textures.IsNullItem(texture)) {
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_CUBE_MAP, texture.glHandle);
-        }
-    }
+    GL_BindMaterialTextures(skyboxMaterial, assets, true);
 
     glUniformMatrix4fv(glGetUniformLocation(shaderId, ID_UNIFORM_VIEW), 1, GL_FALSE, (f32*) viewNoTranslation);
     glUniformMatrix4fv(glGetUniformLocation(shaderId, ID_UNIFORM_PROJECTION), 1, GL_FALSE, (f32*) camera.projectionMatrix);
@@ -845,8 +848,6 @@ void GL_DeferredLightingPass(RenderTarget target,
     // std::cout << "SHADER FOR LIGHTING: " << shaderId << " " << shader.GetName() << std::endl;
 
     shader.SetVec3(ID_UNIFORM_VIEW_POS, cameraTransform.position);
-    shader.SetVec3(ID_UNIFORM_AMBIENT_LIGHT_COLOR, scene.ambientLightColor);
-    shader.SetFloat(ID_UNIFORM_AMBIENT_LIGHT_INTENSITY, scene.ambientIntensity);
     shader.SetMat4("MATRIX_INVERSE_PROJECTION", inverseProjection);
     shader.SetMat4("MATRIX_INVERSE_VIEW", inverseView);
 
@@ -864,18 +865,11 @@ void GL_DeferredLightingPass(RenderTarget target,
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, target.depthTexture);
 
-    auto skyMatHandle = scene.skybox.renderData.hMaterial;
-    auto& skyboxMat = assets.materials.GetItemRef(skyMatHandle);
-    if (!skyboxMat.textures.empty()) {
-        auto& texturePair = skyboxMat.textures[0];
-        auto& textureProp = texturePair.second;
-        auto& texture = assets.textures.GetItemRef(textureProp.texHandle);
-
-        if (!assets.textures.IsNullItem(texture)) {
-
-            glActiveTexture(GL_TEXTURE3);
-            glBindTexture(GL_TEXTURE_CUBE_MAP, texture.glHandle);
-        }
+    // Set skybox texture for reflections
+    if (scene.skybox.textureHandle.IsEmpty() == false) {
+        auto& texture = assets.textures.GetItemRef(scene.skybox.textureHandle);
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, texture.graphicsID);
     }
 
     GL_RenderScreenQuad(target);
@@ -928,16 +922,14 @@ void GL_RenderColorsOnly(const RenderTarget& target,
 
     GL_RenderScreenQuad(target);
 }
-
 // endregion
 
 
 // region Instancing
-void GL_AddInstanceBuffer(std::shared_ptr<InstancedBuffer> bufferPtr) {
-    InstancedBuffers.push_back(bufferPtr);
-    auto& buffer = *bufferPtr;
-    glGenBuffers(1, &buffer.arrayObject);
-    glBindBuffer(GL_ARRAY_BUFFER, buffer.arrayObject);
+void GL_InitInstanceBuffer(InstanceBuffer& buffer) {
+
+    glGenBuffers(1, &buffer.glArrayObject);
+    glBindBuffer(GL_ARRAY_BUFFER, buffer.glArrayObject);
     glBufferData(GL_ARRAY_BUFFER, buffer.entries.size() * sizeof(mat4), buffer.entries.data(), GL_STATIC_DRAW);
 
     glBindVertexArray(buffer.renderData.vao); // VAO is MESH data
@@ -952,12 +944,54 @@ void GL_AddInstanceBuffer(std::shared_ptr<InstancedBuffer> bufferPtr) {
         glVertexAttribPointer(uni, 4, GL_FLOAT, GL_FALSE, sizeof(mat4), (void*) (i * colSize));
         glVertexAttribDivisor(uni, 1);
     }
-
     glBindVertexArray(0);
 }
 
-void GL_InstancedPass(RenderTarget& target, AssetManager& assets,
-                      Camera& camera) {
+
+void GL_InitVegetationBuffer(VegetationBuffer& buffer, u32 maxCount, u32 empty) {
+    GL_AllocateMeshOnGPU(buffer.combinedMesh.mesh, buffer.vao, buffer.vbo, buffer.ebo);
+    u32 typesCount = buffer.combinedMesh.indices.size();
+    // u32 c = buffer.combinedMesh.mesh.indexCount;
+    glGenBuffers(1, &buffer.instancesSSBO);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer.instancesSSBO);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, maxCount * typesCount * (sizeof(vec4) + sizeof(vec4)), nullptr, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer.instancesSSBO); // binding = 0
+
+    // DrawIndirectCommand defaultCmd = { 1, 0, 0, 0, 0 };
+    constexpr u32 CMD_COUNT = 2;
+    DrawIndirectCommand cmds[CMD_COUNT];
+    // count
+    // instanceCount
+    // firstIndex
+    // baseVertex
+    // baseInstance
+    i32 meshesCount = buffer.combinedMesh.indices.size();
+    if (meshesCount > 0) {
+        cmds[0] = { buffer.combinedMesh.indices[0].indexCount, 0, 0, 0, 0 };
+    }
+    if (meshesCount > 1) {
+        cmds[1] = { buffer.combinedMesh.indices[1].indexCount, 0, buffer.combinedMesh.indices[1].indexStartIdx, 0, maxCount };
+    }
+
+    glGenBuffers(1, &buffer.indirectCommandBuffer);
+    glBindBuffer(GL_DRAW_INDIRECT_BUFFER, buffer.indirectCommandBuffer);
+    glBufferData(GL_DRAW_INDIRECT_BUFFER, sizeof(DrawIndirectCommand) * CMD_COUNT, &cmds, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffer.indirectCommandBuffer); // binding = 1
+    // clearing
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+}
+
+
+
+void GL_InstancedPass(RenderTarget& target, AssetManager& assets, Camera& camera, GameScene& scene)
+{
+    scene.transforms.GetItemRef(scene.mainLight.transformHandle);
+    Transform& cameraTransform = scene.GetCameraTransform();
+    Transform& globalLightTransform = scene.transforms.GetItemRef(scene.mainLight.transformHandle);
+    vec3 cameraViewDir;
+    vec3 mainLightDir;
+    vec3 camPosition = {cameraTransform.position[0], cameraTransform.position[1], cameraTransform.position[2]};
 
     glBindFramebuffer(GL_FRAMEBUFFER, target.mainFB);
 
@@ -970,18 +1004,17 @@ void GL_InstancedPass(RenderTarget& target, AssetManager& assets,
     glDisable(GL_BLEND);
 
     // std::cout << "Rendering "<< InstancedBuffers.size() << " Instanced buffers" << std::endl;
-    for (auto& ptr: InstancedBuffers) {
-        auto& buffer = *ptr;
+    for (auto& buffer: scene.instancedBuffers) {
         auto& mesh = assets.meshes.GetItemRef(buffer.renderData.hMesh);
         auto& material = assets.materials.GetItemRef(buffer.renderData.hMaterial);
         auto& shader = assets.shaders.GetItemRef(material.shaderHandle);
         auto shaderId = shader.GetShaderId();
-        GL_UseMaterial(material, shaderId, assets);
+        GL_UseMaterial(material, assets, camera, cameraTransform);
 
         if (buffer.isDirty) {
             buffer.isDirty = false;
             GLsizeiptr dataSize = sizeof(mat4) * buffer.entries.size();
-            glBindBuffer(GL_ARRAY_BUFFER, buffer.arrayObject);
+            glBindBuffer(GL_ARRAY_BUFFER, buffer.glArrayObject);
             glBufferSubData(GL_ARRAY_BUFFER, 0, dataSize, buffer.entries.data());
             glBindBuffer(GL_ARRAY_BUFFER, 0);
         }
@@ -997,7 +1030,67 @@ void GL_InstancedPass(RenderTarget& target, AssetManager& assets,
         glBindVertexArray(0);
     }
 }
+
+
+void GL_VegetationPass(AssetManager& assets, Camera& camera, GameScene& scene) {
+    glDisable(GL_CULL_FACE);
+    scene.transforms.GetItemRef(scene.mainLight.transformHandle);
+    Transform& camTransform = scene.GetCameraTransform();
+    // Transform& globalLightTransform = scene.transforms.GetItemRef(scene.mainLight.transformHandle);
+    // vec3 cameraViewDir;
+    // vec3 mainLightDir;
+
+    for(auto& buffer : scene.vegetationBuffers.slots) {
+        if (buffer.active == false) {
+            continue;
+        }
+        u32 commandsCount = buffer.combinedMesh.indices.size();
+
+        Material& computeMaterial = assets.materials.GetItemRef(buffer.computeMaterial);
+        Material& renderMaterial = assets.materials.GetItemRef(buffer.hMaterial);
+
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer.indirectCommandBuffer);
+
+        for (i32 i = 0; i < commandsCount; i++)
+        {
+            i32 countByteOffset = i * sizeof(DrawIndirectCommand)
+#ifdef _WIN32
+            + woffsetof(DrawIndirectCommand, instanceCount);
+#else
+            + offsetof(DrawIndirectCommand, instanceCount);
+#endif
+            u32 counter = 0;
+            glBufferSubData(GL_SHADER_STORAGE_BUFFER, countByteOffset, sizeof(u32), &counter);
+        }
+
+        GL_UseMaterial(computeMaterial, assets, camera, camTransform);
+
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer.instancesSSBO);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffer.indirectCommandBuffer);
+        glDispatchCompute(buffer.dispatchSize[0], buffer.dispatchSize[1], buffer.dispatchSize[2]);
+        glMemoryBarrier(GL_COMMAND_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
+
+        GL_UseMaterial(renderMaterial, assets, camera, camTransform);
+
+        glBindVertexArray(buffer.vao);
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, buffer.indirectCommandBuffer);
+        // glDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, 0);
+        glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, (void*)0, commandsCount, 0);
+
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+    }
+    glEnable(GL_CULL_FACE);
+
+}
 // endregion
+
+
+
+
+
+
+
+
 
 //region Terrain render
 // TODO FIX THE degenerate triangle strips at the bottom and left (rotation is flipped)
@@ -1014,8 +1107,8 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
         std::cerr << "No terrain material" << std::endl;
         return;
     }
-
-    Transform& transform = scene.transforms.GetItemRef(terrain.hTransform);
+    auto& camTransform = scene.GetCameraTransform();
+    auto& transform = scene.transforms.GetItemRef(terrain.hTransform);
     Shader& shader = assets.shaders.GetItemRef(material.shaderHandle);
     auto shaderId = shader.GetShaderId();
 
@@ -1023,7 +1116,7 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
     vec4 sizeScaleVec = {
         (worldSize),
         (worldSize),
-        terrain.heightData.scale,
+        terrain.config.heightScale,
         1.0
     };
     // Get frustum planes
@@ -1053,7 +1146,7 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
     glCullFace(GL_FRONT);
     glDisable(GL_BLEND);
     glBindFramebuffer(GL_FRAMEBUFFER, renderTarget.mainFB);
-    GL_UseMaterial(material, shaderId, assets);
+    GL_UseMaterial(material, assets, camera, camTransform);
     shader.SetVec4("_SIZE", sizeScaleVec);
 
     i32 model_Location = glGetUniformLocation(shaderId, ID_UNIFORM_MODEL);
@@ -1065,23 +1158,25 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
     i32 camPosLoc = glGetUniformLocation(shaderId, "_CAMERA_POSITION");
 
     f32 terrainY = transform.position[1];
-    Transform& camTransform = scene.transforms.GetItemRef(camera.transformHandle);
     f32 camx = camTransform.position[0];
-    f32 camy = camTransform.position[1];
     f32 camz = camTransform.position[2];
-
-    if (terrain.debugSnapping) {
-        camx = terrain.testOffsetX;
-        camz = terrain.testOffsetZ;
+    if (terrain.fixTerrain) {
+        camx = 0;
+        camz = 0;
     }
-    camx = terrain.testViewPositionX;
-    camz = terrain.testViewPositionZ;
+    i32 gridPosX = static_cast<f32>( static_cast<i32>(camx) );
+    i32 gridPosZ = static_cast<f32>( static_cast<i32>(camz) );
 
-    // terrainY = 0.0f;
+    // Logging
+    // i32 frame  = Engine::GetInstance()->frameCount;
+    // printf(" [TerrainPass] [Frame %d] Camera Position: %d, %d \n", frame, gridPosX, gridPosZ);
+    // endlogging
+
     vec2 viewPosXZ = {0, 0};
     f32 yMax = FLT_MAX / 2.0f;
     f32 yMin = -yMax;
 
+    // Draw Lambda
     auto DrawMesh = [&](ClipmapMesh& mesh, f32 ox, f32 oz,
         f32 scale, f32 skirt
 #ifdef DRAW_DEBUG_TERRAIN_COLORS
@@ -1100,6 +1195,7 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
         glm_mat4_identity(matModel);
         glm_translate(matModel, vec3{ox, terrainY, oz});
         glm_scale(matModel, vec3{scale, 1.0f, scale});
+
         glUniformMatrix4fv(model_Location, 1, GL_FALSE, (f32*)matModel);
         glUniformMatrix4fv(view_Location, 1, GL_FALSE, (f32*)camera.viewMatrix);
         glUniformMatrix4fv(proj_Location, 1, GL_FALSE, (f32*)camera.projectionMatrix);
@@ -1123,14 +1219,14 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
     vec4 color5 = {0.5, 0.5, 1.0, 1.0};
 #endif
 
-    f32 R = terrain.R;
-    f32 M = terrain.M;
-    f32 Gap = terrain.Gap;
-    i32 LODS = terrain.LODS;
+    f32 R = terrain.config.R;
+    f32 M = terrain.config.M;
+    f32 Gap = terrain.config.Gap;
+    i32 LODS = terrain.config.LODS;
     // Central chunk
     {
-        viewPosXZ[0] = static_cast<f32>( static_cast<i32>(camx) );
-        viewPosXZ[1] = static_cast<f32>( static_cast<i32>(camz) );
+        viewPosXZ[0] = gridPosX;
+        viewPosXZ[1] = gridPosZ;
         f32 offset = std::floor(-R * 0.5f);
         f32 x = viewPosXZ[0] + offset;
         f32 z = viewPosXZ[1] + offset;
@@ -1150,15 +1246,14 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
         i32 trimVertL, trimVertR, trimVertZ = 0;
         // Coordinates for horizontal trims
         i32 trimHorLow, trimHorHigh, trimHorX = 0;
-
         // Coordinates for vertical skirts
         i32 skirtVertLeft = 0, skirtVertRight = 0, skirtVertZ = 0;
         // Coordinates for horizontal skirts
         i32 skirtZLow = 0, skirtZHigh = 0, skirtHorX = 0;
 
         i32 scale = static_cast<i32>(1 << i);
-        i32 stepsX = (i32)(camx / scale);
-        i32 stepsZ = (i32)(camz / scale);
+        i32 stepsX = (i32)(gridPosX / scale);
+        i32 stepsZ = (i32)(gridPosZ / scale);
         i32 camSnapX = stepsX * scale;
         i32 camSnapZ = stepsZ * scale;
         // if (frameCount % 120 == 0)
@@ -1275,18 +1370,17 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
         DrawMesh(terrain.fixUpXMesh, x3, zgap, scale, 0.0f, color2);
         DrawMesh(terrain.fixUpZMesh, xgap, z0, scale, 0.0f, color3);
         DrawMesh(terrain.fixUpZMesh, xgap, z3, scale, 0.0f, color3);
+        if (i < LODS - 1) {
+            DrawMesh(terrain.trimZMesh, trimVertL, trimVertZ, scale, 0.0f, color5);
+            DrawMesh(terrain.trimZMesh, trimVertR, trimVertZ, scale, 0.0f, color5);
+            DrawMesh(terrain.trimXMesh, trimHorX, trimHorLow, scale, 0.0f, color5);
+            DrawMesh(terrain.trimXMesh, trimHorX, trimHorHigh, scale, 0.0f, color5);
+        }
 
-        DrawMesh(terrain.trimZMesh, trimVertL, trimVertZ, scale, 0.0f, color5);
-        DrawMesh(terrain.trimZMesh, trimVertR, trimVertZ, scale, 0.0f, color5);
-        DrawMesh(terrain.trimXMesh, trimHorX, trimHorLow, scale, 0.0f, color5);
-        DrawMesh(terrain.trimXMesh, trimHorX, trimHorHigh, scale, 0.0f, color5);
-
-        DrawMesh(terrain.zeroAreaX1, skirtHorX, skirtZHigh, scale, 1.0f, color3);
-        DrawMesh(terrain.zeroAreaX2, skirtHorX, skirtZLow, scale, 1.0f, color3);
-        DrawMesh(terrain.zeroAreaZ1, skirtVertLeft, skirtVertZ, scale, 1.0f, color3);
-        DrawMesh(terrain.zeroAreaZ2, skirtVertRight, skirtVertZ, scale, 1.0f, color3);
-
-
+        // DrawMesh(terrain.zeroAreaX1, skirtHorX, skirtZHigh, scale, 1.0f, color3);
+        // DrawMesh(terrain.zeroAreaX2, skirtHorX, skirtZLow, scale, 1.0f, color3);
+        // DrawMesh(terrain.zeroAreaZ1, skirtVertLeft, skirtVertZ, scale, 1.0f, color3);
+        // DrawMesh(terrain.zeroAreaZ2, skirtVertRight, skirtVertZ, scale, 1.0f, color3);
 #else
         DrawMesh(terrain.blockMesh, x0, z0, scale, 0.0f);
         DrawMesh(terrain.blockMesh, x1, z0, scale, 0.0f);
@@ -1304,15 +1398,17 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
         DrawMesh(terrain.fixUpXMesh, x3, zgap, scale, 0.0f);
         DrawMesh(terrain.fixUpZMesh, xgap, z0, scale, 0.0f);
         DrawMesh(terrain.fixUpZMesh, xgap, z3, scale, 0.0f);
-        DrawMesh(terrain.trimZMesh, trimVertL, trimVertZ, scale, 0.0f);
-        DrawMesh(terrain.trimZMesh, trimVertR, trimVertZ, scale, 0.0f);
-        DrawMesh(terrain.trimXMesh, trimHorX, trimHorLow, scale, 0.0f);
-        DrawMesh(terrain.trimXMesh, trimHorX, trimHorHigh, scale, 0.0f);
 
-        DrawMesh(terrain.zeroAreaX1, skirtHorX, skirtZHigh, scale, 1.0f);
-        DrawMesh(terrain.zeroAreaX2, skirtHorX, skirtZLow, scale, 1.0f);
-        DrawMesh(terrain.zeroAreaZ1, skirtVertLeft, skirtVertZ, scale, 1.0f);
-        DrawMesh(terrain.zeroAreaZ2, skirtVertRight, skirtVertZ, scale, 1.0f);
+        if (i < LODS - 1) {
+            DrawMesh(terrain.trimZMesh, trimVertL, trimVertZ, scale, 0.0f);
+            DrawMesh(terrain.trimZMesh, trimVertR, trimVertZ, scale, 0.0f);
+            DrawMesh(terrain.trimXMesh, trimHorX, trimHorLow, scale, 0.0f);
+            DrawMesh(terrain.trimXMesh, trimHorX, trimHorHigh, scale, 0.0f);
+        }
+        // DrawMesh(terrain.zeroAreaX1, skirtHorX, skirtZHigh, scale, 1.0f);
+        // DrawMesh(terrain.zeroAreaX2, skirtHorX, skirtZLow, scale, 1.0f);
+        // DrawMesh(terrain.zeroAreaZ1, skirtVertLeft, skirtVertZ, scale, 1.0f);
+        // DrawMesh(terrain.zeroAreaZ2, skirtVertRight, skirtVertZ, scale, 1.0f);
 #endif
 
 //endregion
@@ -1325,6 +1421,13 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
 }
 
 //endregion
+
+
+
+
+
+
+
 
 
 void GL_TransparentPass(GameScene& scene,
@@ -1501,9 +1604,12 @@ void GL_RenderPostProcess(const RenderTarget& target,
 //region UI pass
 void GL_UIPass(RenderTarget& target, GameScene& scene, AssetManager& assets, MyGui* gui) {
     constexpr i32 quadIndexCount = 6;
-
+    auto& camTransform = scene.GetCameraTransform();
     imax count = scene.activeUIHandles.size();
     if (count == 0) {
+        if (gui != nullptr) {
+            gui->RenderFrame();
+        }
         return;
     }
     vec2 screenSize = {(f32)target.width, (f32)target.height};
@@ -1520,19 +1626,17 @@ void GL_UIPass(RenderTarget& target, GameScene& scene, AssetManager& assets, MyG
 
     for (size_t i = 0; i < count; i++) {
         Handle h = scene.activeUIHandles[i];
-        auto& uiObj = scene.uiObjectsPool.GetItemRef(h);
+        auto& uiObj = scene.uiObjects.GetItemRef(h);
 
         auto& material = assets.materials.GetItemRef(uiObj.hMaterial);
         auto& shader = assets.shaders.GetItemRef(material.shaderHandle);
-        i32 shaderId = shader.GetShaderId();
-        GL_UseMaterial(material, shaderId, assets);
+        i32 mainTexLoc = shader.GetUniformLocation("mainTex");
+        material.SetTextureData(mainTexLoc, uiObj.hMainTex, 0);
+
+        GL_UseMaterial(material, assets, scene.camera, camTransform);
         vec4 positionSize = {uiObj.position[0], uiObj.position[1], uiObj.size[0], uiObj.size[1]};
         shader.SetVec4("u_PositionSize", positionSize);
         shader.SetVec2("u_ScreenResolution", screenSize);
-        //
-        // printf("----------------\n\n");
-        // GL_BindMaterialTextures(material, assets, true);
-        // printf("----------------\n\n");
 
         glBindVertexArray(uiObj.vao);
         glDrawElements(GL_TRIANGLES, quadIndexCount, GL_UNSIGNED_INT, nullptr);
@@ -1583,8 +1687,13 @@ void GL_RenderScene(Engine& engine) {
     scene.mainLight.intensity = settings.Direct_Light_Intensity;
 
     GL_OpaquePass(scene, camera, assets, settings);
-    GL_InstancedPass(renderTarget, assets, camera);
-    GL_TerrainPass(renderTarget, scene, camera, assets);
+    GL_InstancedPass(renderTarget, assets, camera, scene);
+    GL_VegetationPass(assets, camera, scene);
+
+    if (scene.terrain.isBuilt) {
+        GL_TerrainPass(renderTarget, scene, camera, assets);
+    }
+
     GL_DeferredLightingPass(renderTarget, ppStack, scene, camera, assets);
     GL_BlitDepthFromGBuffer(renderTarget, ppStack);
 

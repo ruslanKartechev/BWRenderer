@@ -5,7 +5,7 @@
 #include "AssetManager.h"
 #include "ProjectSettings.h"
 #include "Engine.h"
-#include "InstancedBuffer.h"
+#include "Instancing.h"
 #include "Terrain.h"
 #include "UIObject.h"
 
@@ -49,7 +49,7 @@ struct PostProcessStack {
 // region Materials
 void GL_InitMaterialProperties(Material& material, AssetManager& assets);
 void GL_InitDefaultMaterials(AssetManager& assets);
-void GL_InitMaterialParametersDefault3D(Material& material);
+void GL_InitMaterialParametersDefault3D(Material& material, AssetManager& assets);
 // endregion
 
 // region Graphics
@@ -64,12 +64,23 @@ void GL_ForwardRenderTransparent(GameScene& scene, Camera& camera, AssetManager&
 void GL_SkyboxPass(GameScene& scene, AssetManager& assets, u32 frameBuffer);
 void GL_AllocateGraphicsTerrain(Terrain& terrain);
 
-void GL_AddInstanceBuffer(std::shared_ptr<InstancedBuffer> bufferPtr);
+void GL_InitInstanceBuffer(InstanceBuffer& buffer);
+void GL_InitVegetationBuffer(VegetationBuffer& buffer, u32 maxCount, u32 indexCount);
+
+void GL_UpdateFloatProperty(Shader& shader, const char* name, const f32 value);
+void GL_UpdateVector3Property(Shader& shader, const char* name, const vec3 value);
+void GL_UpdateVector4Property(Shader& shader, const char* name, const vec4 value);
+
 // endregion
 
+
+
 // region Graphics Objects Initialization
-void GL_AllocateGraphicsSkybox(RenderSubMesh& obj);
+void GL_AllocateGraphicsSkybox(RenderMesh& obj);
+
 void GL_AllocateGraphicsForObject(RenderObject& obj, AssetManager& assets);
-void GL_AllocateGraphicsMesh(RenderSubMesh& meshRenderData, AssetManager& assets);
+
+void GL_AllocateGraphicsMesh(RenderMesh& meshRenderData, AssetManager& assets);
+
 void GL_AllocateGUIQuad(UIObject& obj);
 // endregion

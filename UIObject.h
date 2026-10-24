@@ -1,5 +1,5 @@
 #pragma once
-#include "RenderSubMesh.h"
+#include "RenderMesh.h"
 #include "SlotsMap.h"
 #include "cglm/cglm.h"
 
@@ -7,6 +7,8 @@ class UIObject {
 
 public:
     Handle hMaterial;
+    Handle hMainTex;
+
     vec2 position;
     vec2 size;
     float rotation;

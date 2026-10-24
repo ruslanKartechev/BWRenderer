@@ -1,9 +1,8 @@
 #pragma once
-#include "SlotsMap.h"
 #include "glad/glad.h"
+#include "Handle.h"
 
-
-struct RenderSubMesh {
+struct RenderMesh {
     Handle hMesh;
     Handle hMaterial;
     GLuint vao;

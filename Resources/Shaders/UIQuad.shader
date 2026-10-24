@@ -1,6 +1,7 @@
-#version 450 core
+#version 460 core
 
 #section Vertex
+
 layout(location = 0) in vec2 position;
 layout(location = 1) in vec2 uv;
 out vec2 v_uv;
@@ -14,6 +15,7 @@ void main(){
     gl_Position = vec4(ndcPos.x, ndcPos.y, 0.0, 1.0);
     v_uv = uv;
 }
+
 #endsection
 
 
@@ -30,5 +32,6 @@ void main(){
     r = r * r * r;
     r = r * 3.0;
     FragColor = vec4(r, r, r, 1.0);
+//    FragColor = vec4(color.rgb, 1.0);
 }
 #endsection

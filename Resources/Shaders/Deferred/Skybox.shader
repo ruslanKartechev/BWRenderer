@@ -1,5 +1,4 @@
-#version 450 core
-
+#version 460 core
 
 #section Vertex
 layout (location = 0) in vec3 position;

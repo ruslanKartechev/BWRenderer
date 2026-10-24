@@ -3,12 +3,12 @@
 #include <vector>
 
 
-struct NoiseLayer{
+struct TerrainNoiseLayer{
     f32 weight;
     f32 frequency;
     f32 amplitude;
 
-    NoiseLayer(f32 weight, f32 frequency, f32 amplitude) {
+    TerrainNoiseLayer(f32 weight, f32 frequency, f32 amplitude) {
         this->weight = weight;
         this->frequency = frequency;
         this-> amplitude = amplitude;
@@ -16,7 +16,8 @@ struct NoiseLayer{
 };
 
 
-struct NoiseData {
+
+struct TerrainHeightData {
     static const i32 TYPE_PERLIN_SIMPLE = 0;
     static const i32 TYPE_PERLIN_RIDGED = 1;
     static const i32 TYPE_PERLIN_LAYERED = 2;
@@ -25,17 +26,12 @@ struct NoiseData {
 
     i32 sizeX;
     i32 sizeY;
-    i32 octaves = 8;
-    f32 scale;
-    i32 arraySize;
-    f32 erosionFactor = 1.25f;
     bool isGenerated;
     bool updated;
     // array of actual noise values
-    std::vector<NoiseLayer> layers = {};
-    std::vector<f32> dataPtr = {};
-    i32 seed = 1;
-    f32 persistence;
+    std::vector<TerrainNoiseLayer> layers = {};
+    std::vector<f32> data = {};
+    std::vector<f32> slopes = {};
 
     // Used for 'sweeping' as camera moves
     i32 sourceCenterX = 0;
@@ -49,12 +45,12 @@ struct NoiseData {
     i32 noiseType = 0;
 
     bool FreeData() {
-        if (isGenerated) {
-            isGenerated = false;
-            dataPtr.clear();
-            arraySize = 0;
+        if (!data.empty()) {
+            data.clear();
+            slopes.clear();
             return true;
         }
         return false;
     }
+
 };

@@ -7,15 +7,15 @@ void RenderObject::SetName(const char* name)
 }
 
 void RenderObject::SetMaterialAll(const Handle& handle) {
-    for (auto& submesh : subMeshses) {
+    for (auto& submesh : renderMeshes) {
         submesh.hMaterial = handle;
     }
 }
 
 
 void RenderObject::AppendNewMeshAndShader(const Handle& meshHandle, const Handle& shaderHandle) {
-    auto size = subMeshses.size();
-    subMeshses.resize(size + 1);
-    subMeshses[size].hMesh = meshHandle;
-    subMeshses[size].hMaterial = shaderHandle;
+    auto size = renderMeshes.size();
+    renderMeshes.resize(size + 1);
+    renderMeshes[size].hMesh = meshHandle;
+    renderMeshes[size].hMaterial = shaderHandle;
 }

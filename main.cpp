@@ -8,22 +8,20 @@
 #include "Transform.h"
 #include "GameScene.h"
 #include "Camera.h"
-#include "Light.h"
 #include "cglm/cglm.h"
 #include "cglm/clipspace/persp_lh_no.h"
-#include "RenderObject.h"
 #include "AssetManager.h"
 #include "SlotsMap.h"
 #include "GraphicsGL.h"
-#include "RenderSubMesh.h"
 #include "Uniforms.h"
-#include "Skybox.h"
 #include "Engine.h"
-#include "ShaderWatcher.h"
+#include "FileWatcher.h"
 #include "ProgramWindow.h"
 #include "myGui.h"
 #include <windows.h>
-#include "Scripts/ScriptTerrainGame.h"
+
+#include "FileParser.h"
+#include "Scripts/ScriptTerrain.h"
 #include "Scripts/ScriptCameraControls.h"
 
 
@@ -55,222 +53,12 @@ static ProgramWindow mainWin = {};
 
 static Engine* EnginePtr = nullptr;
 
-const char* SkyBoxName = "Skybox";
-
-
-void AddDebugGeometryForLights(GameScene& scene, AssetManager& assets) {
-    {
-        vec3 pos, eulers, scale;
-        Handle objHandle = scene.NewObject_SingleSubMesh("Light Debug", assets.meshCutCone, pos, eulers, scale, assets.materialDebug);
-        scene.activeWorldHandles.push_back(objHandle);
-        auto& newObj = scene.worldObjectsPool.GetItemRef(objHandle);
-        scene.transforms.FreeHandle(newObj.hTransform);
-        newObj.hTransform = scene.mainLight.transformHandle;
-    }
-}
-
-
-void LoadSkybox(Skybox& skyBox) {
-    GL_AllocateGraphicsSkybox(skyBox.renderData);
-    auto& assets = EnginePtr->assetManager;
-    Material& material = assets.materials.GetItemRef(assets.materialSkybox);
-    skyBox.renderData.hMaterial = assets.materialSkybox;
-    GL_InitMaterialProperties(material, assets);
-}
-
-
-void LoadShadersDeferred(Engine& engine) {
-    auto& assets = engine.assetManager;
-
-    Shader& default3DG = assets.shaders.GetNewObjectAndHandle(assets.shaderDefault3D);
-    Shader& default3DL = assets.shaders.GetNewObjectAndHandle(assets.shaderDefault3DLight);
-    Shader& skybox = assets.shaders.GetNewObjectAndHandle(assets.materialSkybox);
-    // post process shader
-    Shader& ssrShader = assets.shaders.GetNewObjectAndHandle(assets.shaderSSR);
-    Shader& bloomDown1 = assets.shaders.GetNewObjectAndHandle(assets.shaderBloomDownsampleFirst);
-    Shader& bloomDown2 = assets.shaders.GetNewObjectAndHandle(assets.shaderBloomDownsample);
-    Shader& bloomUp = assets.shaders.GetNewObjectAndHandle(assets.shaderBloomUpSample);
-    Shader& bloomComposite = assets.shaders.GetNewObjectAndHandle(assets.shaderBloomComposite);
-    Shader& renderTexture = assets.shaders.GetNewObjectAndHandle(assets.shaderScreenRenderTexture);
-    Shader& terrain = assets.shaders.GetNewObjectAndHandle(assets.shaderTerrain);
-    Shader& uiQuad = assets.shaders.GetNewObjectAndHandle(assets.uiQuad);
-
-    // Assign names
-    default3DG.SetNameAndPath(Shader_DefaultDeferredG, "Deferred/Deferred_G_3D.shader");
-    default3DL.SetNameAndPath(Shader_DefaultDeferredL, "Deferred/Deferred_L_3D.shader");
-    skybox.SetNameAndPath(Shader_SkyboxDefault, "Deferred/Skybox.shader");
-
-    renderTexture.SetNameAndPath("ScreenRenderTexture", "ScreenRenderTexture.shader");
-    ssrShader.SetNameAndPath("SSR", "PostProcess/SSR.shader");
-    bloomDown1.SetNameAndPath("BloomDownsampleFirstPass", "PostProcess/BloomDownsampleFirstPass.shader");
-    bloomDown2.SetNameAndPath("BloomDownsample", "PostProcess/BloomDownsample.shader");
-    bloomUp.SetNameAndPath("BloomUpsample", "PostProcess/BloomUpsample.shader");
-    bloomComposite.SetNameAndPath("BloomComposition", "PostProcess/BloomComposite.shader");
-    terrain.SetNameAndPath("Terrain", "Deferred/Terrain_G.shader");
-    uiQuad.SetNameAndPath("UIQuad", "UIQuad.shader");
-
-    bool allCompiled = true;
-    allCompiled |= default3DG.CompileCustomShader() == 0;
-    allCompiled |= default3DL.CompileCustomShader() == 0;
-    allCompiled |= skybox.CompileCustomShader() == 0;
-    allCompiled |= renderTexture.CompileCustomShader() == 0;
-    allCompiled |= ssrShader.CompileCustomShader() == 0;
-    allCompiled |= bloomDown1.CompileCustomShader() == 0;
-    allCompiled |= bloomDown2.CompileCustomShader() == 0;
-    allCompiled |= bloomUp.CompileCustomShader() == 0;
-    allCompiled |= bloomComposite.CompileCustomShader() == 0;
-    allCompiled |= terrain.CompileCustomShader() == 0;
-    allCompiled |= uiQuad.CompileCustomShader() == 0;
-
-    assert(allCompiled);
-
-    engine.shaderWatcher.WatchShader(default3DG);
-    engine.shaderWatcher.WatchShader(default3DL);
-    engine.shaderWatcher.WatchShader(skybox);
-
-    engine.shaderWatcher.WatchShader(renderTexture);
-    engine.shaderWatcher.WatchShader(ssrShader);
-    engine.shaderWatcher.WatchShader(bloomDown1);
-    engine.shaderWatcher.WatchShader(bloomDown2);
-    engine.shaderWatcher.WatchShader(bloomUp);
-    engine.shaderWatcher.WatchShader(bloomComposite);
-    engine.shaderWatcher.WatchShader(terrain);
-    engine.shaderWatcher.WatchShader(uiQuad);
-
-    // Additional Shaders
-    {
-        Handle h {};
-        Shader& treeShader = assets.shaders.GetNewObjectAndHandle(h);
-        treeShader.SetNameAndPath("Tree", "Deferred/Tree.shader");
-        treeShader.CompileCustomShader();
-        engine.shaderWatcher.WatchShader(treeShader);
-    }
-}
-
-
-void LoadShadersForward(Engine& engine) {
-
-    auto& assets = engine.assetManager;
-
-    Shader& default3D = assets.shaders.GetNewObjectAndHandle(assets.shaderDefault3D);
-    Shader& default2D = assets.shaders.GetNewObjectAndHandle(assets.shaderDefault2D);
-    Shader& debugShader = assets.shaders.GetNewObjectAndHandle(assets.shaderLightDebug);
-    Shader& defaultSkybox = assets.shaders.GetNewObjectAndHandle(assets.shaderDefaultSkybox);
-
-    // Dev staff
-    Shader& depthOnly = assets.shaders.GetNewObjectAndHandle(assets.shaderDepthOnly);
-    Shader& normalsOnly = assets.shaders.GetNewObjectAndHandle(assets.shaderNormalsOnly);
-    Shader& colorOnly = assets.shaders.GetNewObjectAndHandle(assets.shaderColorOnly);
-
-    // post process shader
-    Shader& renderTexture = assets.shaders.GetNewObjectAndHandle(assets.shaderScreenRenderTexture);
-    Shader& ssrShader = assets.shaders.GetNewObjectAndHandle(assets.shaderSSR);
-    Shader& bloomDown1 = assets.shaders.GetNewObjectAndHandle(assets.shaderBloomDownsampleFirst);
-    Shader& bloomDown2 = assets.shaders.GetNewObjectAndHandle(assets.shaderBloomDownsample);
-    Shader& bloomUp = assets.shaders.GetNewObjectAndHandle(assets.shaderBloomUpSample);
-    Shader& bloomComposite = assets.shaders.GetNewObjectAndHandle(assets.shaderBloomComposite);
-
-    default3D.SetName(Shader_DefaultForward);
-    default2D.SetName(Shader_Default2D);
-    debugShader.SetName(Shader_Debug);
-    defaultSkybox.SetName(Shader_SkyboxDefault);
-
-    renderTexture.SetName(Shader_ScreenRender);
-    ssrShader.SetNameAndPathSeparate("SSR", "ScreenRenderTexture", "PostProcess/SSR");
-    bloomDown1.SetNameAndPathSeparate("BloomDownsampleFirstPass", "ScreenRenderTexture", "PostProcess/BloomDownsampleFirstPass");
-    bloomDown2.SetNameAndPathSeparate("BloomDownsample", "ScreenRenderTexture", "PostProcess/BloomDownsample");
-    bloomUp.SetNameAndPathSeparate("BloomUpsample", "ScreenRenderTexture", "PostProcess/BloomUpsample");
-    bloomComposite.SetNameAndPathSeparate("BloomComposition", "ScreenRenderTexture", "PostProcess/BloomComposite");
-
-    depthOnly.SetNameAndPathSeparate("DepthOnly", "ScreenRenderTexture", "Dev/DepthOnly");
-    normalsOnly.SetNameAndPathSeparate("NormalsOnly", "ScreenRenderTexture", "Dev/DepthOnly");
-    colorOnly.SetNameAndPathSeparate("ColorsOnly", "ScreenRenderTexture", "Dev/DepthOnly");
-
-    bool allCompiled = true;
-    // Actually compile them
-    allCompiled |= default3D.CompileRawGLSL() == 0;
-
-    allCompiled |= default2D.CompileRawGLSL() == 0;
-    allCompiled |= debugShader.CompileRawGLSL() == 0;
-    allCompiled |= defaultSkybox.CompileRawGLSL() == 0;
-
-    allCompiled |= renderTexture.CompileRawGLSL() == 0;
-    allCompiled |= ssrShader.CompileRawGLSL() == 0;
-    allCompiled |= bloomDown1.CompileRawGLSL() == 0;
-    allCompiled |= bloomDown2.CompileRawGLSL() == 0;
-    allCompiled |= bloomUp.CompileRawGLSL() == 0;
-    allCompiled |= bloomComposite.CompileRawGLSL() == 0;
-
-    allCompiled |= depthOnly.CompileRawGLSL() == 0;
-    allCompiled |= normalsOnly.CompileRawGLSL() == 0;
-    allCompiled |= colorOnly.CompileRawGLSL() == 0;
-
-#ifdef LOG_DEFAULT_SHADER_COMP
-
-    std::cout << "[shader] compiled " << default3D.GetName() << " " << default3D.GetShaderId() << std::endl;
-    std::cout << "[shader] compiled " << default2D.GetName() << " " << default2D.GetShaderId() << std::endl;
-    std::cout << "[shader] compiled " << debugShader.GetName() << " " << debugShader.GetShaderId() << std::endl;
-    std::cout << "[shader] compiled " << defaultSkybox.GetName() << " " << defaultSkybox.GetShaderId() << std::endl;
-
-    std::cout << "[shader] compiled " << ssrShader.GetName() << " " << ssrShader.GetShaderId() << std::endl;
-    std::cout << "[shader] compiled " << bloomDown1.GetName() << " " << bloomDown1.GetShaderId() << std::endl;
-    std::cout << "[shader] compiled " << bloomDown2.GetName() << " " << bloomDown2.GetShaderId() << std::endl;
-    std::cout << "[shader] compiled " << bloomUp.GetName() << " " << bloomUp.GetShaderId() << std::endl;
-
-#endif
-
-    assert(allCompiled);
-
-    engine.shaderWatcher.WatchShader(default3D);
-    engine.shaderWatcher.WatchShader(default2D);
-    engine.shaderWatcher.WatchShader(debugShader);
-    engine.shaderWatcher.WatchShader(defaultSkybox);
-
-    engine.shaderWatcher.WatchShader(renderTexture);
-    engine.shaderWatcher.WatchShader(ssrShader);
-    engine.shaderWatcher.WatchShader(bloomDown1);
-    engine.shaderWatcher.WatchShader(bloomDown2);
-    engine.shaderWatcher.WatchShader(bloomUp);
-    engine.shaderWatcher.WatchShader(bloomComposite);
-
-    // Additional shaders
-    {
-        Handle h {};
-        Shader& treeShader = assets.shaders.GetNewObjectAndHandle(h);
-        treeShader.SetName("Tree");
-        treeShader.CompileRawGLSL();
-        treeShader.SetAcceptsLighting(true);
-        engine.shaderWatcher.WatchShader(treeShader);
-    }
-}
-
-
-void LoadSkyboxTexture(const char* textureName) {
-    Handle h = {};
-    Texture& texture = EnginePtr->assetManager.GetNewTextureObject(h);
-    texture.name = textureName;
-    texture.pixelFormat = 1;
-    std::vector<std::string> facePaths = {};
-    facePaths.reserve(6);
-    for (size_t i = 0; i < 6; ++i) {
-        facePaths.emplace_back();
-    }
-    facePaths[0] = std::string(textureName) + "/nx.png";
-    facePaths[1] = std::string(textureName) + "/px.png";
-    facePaths[2] = std::string(textureName) + "/py.png";
-    facePaths[3] = std::string(textureName) + "/ny.png";
-    facePaths[4] = std::string(textureName) + "/nz.png";
-    facePaths[5] = std::string(textureName) + "/pz.png";
-
-    AssetManager::LoadTextureCubeMap6Face(texture, facePaths);
-}
 
 
 void LoadDefaultTextures() {
     AssetManager& assets = EnginePtr->assetManager;
     assets.CreateDefaultWhiteTexture();
     assets.CreateDefaultNormalMap();
-    LoadSkyboxTexture(SkyBoxName);
 }
 
 void LoadDefaultMeshes() {
@@ -337,7 +125,7 @@ void StartFrame() {
 
 void EndFrame() {
     SwapBuffers(mainWin.dc);
-    EnginePtr->shaderWatcher.ProcessReloads();
+    EnginePtr->fileWatcher.ProcessReloads();
     EnginePtr->gui.EndFrame();
     EnginePtr->runningTime += Time_Dt();
 }
@@ -350,8 +138,7 @@ void UpdateSceneTransforms(GameScene& scene) {
     }
 }
 
-void RenderLoop() {
-}
+
 // endregion
 
 
@@ -400,27 +187,6 @@ void FetchProjectPath(std::string &exePath, std::string &resourcesPat) {
 }
 
 
-void InitDefaults() {
-    Engine& engine = *EnginePtr;
-
-    Time_Init();
-    Time_SetTargetFrameRate(60);
-    GL_InitGraphics(mainWin.width, mainWin.height);
-
-    LoadShadersDeferred(engine);
-    LoadDefaultMeshes();
-    LoadDefaultTextures();
-
-    GL_InitDefaultMaterials(engine.assetManager);
-    LoadSkybox(engine.scene.skybox);
-    InitCamera();
-
-    // RunGameSceneInit();
-    AddDebugGeometryForLights(engine.scene, engine.assetManager);
-}
-
-
-
 void AttachNativeConsole() {
     if (AllocConsole()) {
         FILE* fpOut;
@@ -440,8 +206,8 @@ bool CreateMainWindow(ProgramWindow& window, HINSTANCE hInstance) {
     FetchProjectPath(ProjectSettings::RootPath, ProjectSettings::ResourcesPath);
 
     window.name = "Renderer Window";
-    window.width = 1024;
-    window.height = 700;
+    window.width = 1100;
+    window.height = 800;
     window.posX = 612;
     window.posY = 100;
     window.hInst = hInstance;
@@ -460,20 +226,32 @@ bool CreateMainWindow(ProgramWindow& window, HINSTANCE hInstance) {
 
 
 void CreateEngine() {
-    EnginePtr = Engine::GetInstance();
+    EnginePtr = Engine::Self();
     auto& engine = *EnginePtr;
-    InitDefaults();
+
+    Time_Init();
+    Time_SetTargetFrameRate(60);
+
+    GL_InitGraphics(mainWin.width, mainWin.height);
     engine.UpdateSettings();
-    engine.shaderWatcher.WatchSettingsFile();
+    engine.UpdateShadersList(true);
+    engine.fileWatcher.WatchSettingsFile();
     engine.gui.InitForWindow(&mainWin);
+
+    LoadDefaultMeshes();
+    LoadDefaultTextures();
+    GL_InitDefaultMaterials(engine.assetManager);
+    InitCamera();
+
+
 }
 
 
 
 void AllocateScripts() {
     auto& engine = *EnginePtr;
-        SCRIPT_ALLOCATE(engine, ScriptTerrainGame);
-        SCRIPT_ALLOCATE(engine, ScriptCameraControls);
+    SCRIPT_ALLOCATE(engine, ScriptCameraControls);
+    SCRIPT_ALLOCATE(engine, ScriptTerrain);
 }
 
 
@@ -504,14 +282,14 @@ void RunSingleLoop() {
     // printf("Frame %d, Delta: %f \n", Time_GetFrameCountInt(), Time_GetDelta());
     Engine& eng = *EnginePtr;
     Time_Update();
-
+    eng.frameCount++;
     mainWin.ProcessEvents();
     eng.gui.UpdateInputs();
 
     StartFrame();
 
-    UpdateSceneTransforms(eng.scene);
     ScriptsUpdate();
+    UpdateSceneTransforms(eng.scene);
     GL_RenderScene(eng);
 
     EndFrame();
@@ -533,60 +311,6 @@ void MainLoop() {
         }
     }
 }
-
-
-
-void TestShaderCompile() {
-    FetchProjectPath(ProjectSettings::RootPath, ProjectSettings::ResourcesPath);
-    Shader shader;
-    shader.SetNameAndPath("Skybox", "Deferred/Skybox.shader");
-    i32 code = shader.CompileCustomShader();
-    if (code != 0) {
-        std::cerr << "ERROR FOUND ERROR FOUND " << code << std::endl;
-    }
-
-    shader.SetNameAndPath(Shader_DefaultDeferredG, "Deferred/Deferred_G_3D.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-    shader.SetNameAndPath(Shader_DefaultDeferredL, "Deferred/Deferred_L_3D.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-    shader.SetNameAndPath(Shader_SkyboxDefault, "Deferred/Skybox.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-
-    std::cout<< "Shader Result: " << code << std::endl;
-    shader.SetNameAndPath("SSR", "PostProcess/SSR.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-    shader.SetNameAndPath("BloomDownsampleFirstPass", "PostProcess/BloomDownsampleFirstPass.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-    shader.SetNameAndPath("BloomDownsample", "PostProcess/BloomDownsample.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-    shader.SetNameAndPath("BloomUpsample", "PostProcess/BloomUpsample.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-    shader.SetNameAndPath("BloomComposition", "PostProcess/BloomComposite.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-    shader.SetNameAndPath("Terrain", "Deferred/Terrain_G.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-    shader.SetNameAndPath("UIQuad", "UIQuad.shader");
-    code = shader.CompileCustomShader();
-    std::cout<< "Shader Result: " << code << std::endl;
-
-    std::cout << std::endl;
-    std::cout << std::endl;
-    std::cout << std::endl;
-    while (1) {
-        char inp;
-        std::cin >> inp;
-    }
-}
-
 
 
 

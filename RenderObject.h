@@ -1,19 +1,19 @@
 #pragma once
-#include "RenderSubMesh.h"
+#include "RenderMesh.h"
 #include "SlotsMap.h"
 #include <string>
 
 class ObjectDefinition {
 public:
     std::string name = {};
-    std::vector<Handle> Meshes = {};
-    std::vector<Handle> Materials = {}; // TODO: implement material parsing from FBX
+    std::vector<MeshHandle> Meshes = {};
+    std::vector<MaterialHandle> Materials = {}; // TODO: implement material parsing from FBX
 
 };
 
 class RenderObject {
 public:
-    std::vector<RenderSubMesh> subMeshses;
+    std::vector<RenderMesh> renderMeshes {};
     Handle hTransform;
     std::string name;
 

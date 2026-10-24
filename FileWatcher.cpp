@@ -1,51 +1,47 @@
-#include "ShaderWatcher.h"
+#include "FileWatcher.h"
 #include <iostream>
 #include "Engine.h"
 #include "ProjectDefines.h"
 
-ShaderWatcher::ShaderWatcher() {
+FileWatcher::FileWatcher() {
     workerThread = std::jthread([this](std::stop_token stToken) { WatcherThreadLoop(stToken); });
 }
 
-fs::file_time_type ShaderWatcher::GetFileTime(const std::string& path) {
+fs::file_time_type FileWatcher::GetFileTime(const std::string& path) {
     std::error_code ec;
     fs::file_time_type time = fs::last_write_time(path, ec);
     return ec ? (fs::file_time_type::min)(): time;
 }
 
 
-void ShaderWatcher::WatchSettingsFile() {
+void FileWatcher::WatchSettingsFile() {
     auto path = AssetManager::GetProjectSettingsPath();
-    trackedSettings.filePath = std::string(path);
-
-    trackedSettings.lastChangeTime = GetFileTime(path);
+    trackedSettings.path = std::string(path);
+    trackedSettings.time = GetFileTime(path);
     trackedSettings.updated = false;
 }
 
-void ShaderWatcher::WatchShader(Shader& shader) {
+void FileWatcher::WatchShader(Shader& shader) {
 
     auto tv = GetFileTime(shader.GetVertexPath());
-    auto tf = GetFileTime(shader.GetFragmentPath());
     TrackedShader entry{
         shader.GetName(),
         shader.GetVertexPath(),
-        shader.GetFragmentPath(),
-        tv,
-        tf
+        tv
     };
     std::lock_guard lock(queueMutex);
     trackedShaders.push_back(entry);
 }
 
 /// Executes on the main thread
-void ShaderWatcher::ProcessReloads() {
+void FileWatcher::ProcessReloads() {
     std::vector<TrackedShader> toReload;
     {
         std::lock_guard lock(queueMutex);
         toReload = reloadQueue;
         reloadQueue.clear();
     }
-    Engine& engine = *(Engine::GetInstance());
+    Engine& engine = *(Engine::Self());
 
     for (const auto& h : toReload) {
 #ifdef LOG_SHADER_WATCHER
@@ -70,7 +66,7 @@ void ShaderWatcher::ProcessReloads() {
 
 
 /// Executes on a background thread
-void ShaderWatcher::WatcherThreadLoop(std::stop_token stopToken) {
+void FileWatcher::WatcherThreadLoop(std::stop_token stopToken) {
     while (!stopToken.stop_requested()) {
         // sleep for 0.5 second
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -78,26 +74,21 @@ void ShaderWatcher::WatcherThreadLoop(std::stop_token stopToken) {
         std::lock_guard lock(queueMutex);
 
         // Check project settings file if it exists
-        if (trackedSettings.filePath.empty() == false) {
-            auto newTime = GetFileTime(trackedSettings.filePath);
+        if (trackedSettings.path.empty() == false) {
+            auto newTime = GetFileTime(trackedSettings.path);
 
-            if (newTime > trackedSettings.lastChangeTime) {
-                trackedSettings.lastChangeTime = newTime;
+            if (newTime > trackedSettings.time) {
+                trackedSettings.time = newTime;
                 trackedSettings.updated = true;
             }
         }
 
         for (auto& shader : trackedShaders) {
 
-            auto newVertTime = GetFileTime(shader.pathV);
-            auto newFragTime = GetFileTime(shader.pathF);
+            auto newVertTime = GetFileTime(shader.path);
             bool changed = false;
-            if (newVertTime > shader.vertTime) {
-                shader.vertTime = newVertTime;
-                changed = true;
-            }
-            if (newFragTime > shader.fragTime) {
-                shader.fragTime = newFragTime;
+            if (newVertTime > shader.timer) {
+                shader.timer = newVertTime;
                 changed = true;
             }
             if (changed) {

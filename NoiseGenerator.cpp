@@ -1,14 +1,15 @@
 #include "NoiseGenerator.h"
-#include "Handle.h"
 #include "Engine.h"
 #include <iostream>
 #include <cmath>
 
-#define maxPrimeIndex 10
-static constexpr f64 PI = 3.1415927;
+#include "Utils.h"
 
-static f64 persistence = 0.25;
-static int primeIndex = 1;
+#define DEBUG_SLOPE_TEXTURE
+#define maxPrimeIndex 10
+
+
+static constexpr f64 PI = 3.1415927;
 
 static int primes[maxPrimeIndex][3] = {
     { 995615039, 600173719, 701464987 },
@@ -23,18 +24,6 @@ static int primes[maxPrimeIndex][3] = {
     { 997169939, 842027887, 423882827 }
 };
 
-static f32 SmoothStep(f32 edge0, f32 edge1, f32 x) {
-    f32 t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
-
-static inline int TrueMod(int coord, int size) {
-    int shiftedValue = coord + (size / 2);
-    return (shiftedValue % size + size) % size;
-}
-
-
 
 f64 Noise(int i, int x, int y) {
     int n = x + y * 57;
@@ -46,7 +35,7 @@ f64 Noise(int i, int x, int y) {
 
 f64 SmoothedNoise(int i, int x, int y) {
     f64 corners = (Noise(i, x-1, y-1) + Noise(i, x+1, y-1) + Noise(i, x-1, y+1) + Noise(i, x+1, y+1)) / 16;
-    f64  sides = (Noise(i, x-1, y) + Noise(i, x+1, y) + Noise(i, x, y-1) + Noise(i, x, y+1)) / 8;
+    f64 sides = (Noise(i, x-1, y) + Noise(i, x+1, y) + Noise(i, x, y-1) + Noise(i, x, y+1)) / 8;
     f64 center = Noise(i, x, y) / 4;
     return corners + sides + center;
 }
@@ -108,7 +97,7 @@ NoiseGrad NoiseGenerator::NoiseWithDerivatives(i32 primeIndexOffset, f64 x, f64 
 
 
 
-f64 NoiseGenerator::RidgedNoise_2D(f64 x, f64 y, i32 octaves) {
+f64 NoiseGenerator::RidgedNoise_2D(i32 primeIdx, f32 persistence, f64 x, f64 y, i32 octaves) {
     f64 total = 0;
     f64 frequency = pow(2, octaves);
 
@@ -117,7 +106,7 @@ f64 NoiseGenerator::RidgedNoise_2D(f64 x, f64 y, i32 octaves) {
     f64 maxAmp = 0.0;
     for (int i = 0; i < octaves; ++i) {
         frequency /= 2;
-        f64 n = Interpolate2DNoise((primeIndex + i) % maxPrimeIndex, x / frequency, y / frequency);
+        f64 n = Interpolate2DNoise((primeIdx + i) % maxPrimeIndex, x / frequency, y / frequency);
         n = 1.0 - std::abs(n);
         n *= n;
         total += n * amplitude * weight;
@@ -131,346 +120,380 @@ f64 NoiseGenerator::RidgedNoise_2D(f64 x, f64 y, i32 octaves) {
 }
 
 
-f64 NoiseGenerator::ValueNoise_2D(f64 x, f64 y, i32 octaves) {
+f64 NoiseGenerator::ValueNoise_2D(i32 primeIdx, f32 persistence, f64 x, f64 y, i32 octaves) {
     f64 total = 0.0f;
-    f64 frequency = pow(2, octaves);
+    f64 frequency = 256.0f;
     f64 amplitude = 1.0f;
     for (int i = 0; i < octaves; ++i) {
-        frequency /= 2.0f;
         amplitude *= persistence;
-        total += Interpolate2DNoise((primeIndex + i) % maxPrimeIndex, x / frequency, y / frequency) * amplitude;
+        total += Interpolate2DNoise((primeIdx + i) % maxPrimeIndex, x / frequency, y / frequency) * amplitude;
+        frequency /= 2.0f;
     }
     return total;
 }
 
 
-f64 NoiseGenerator::GradientNoise2D(f64 x, f64 y, i32 octaves, f32 erosionFactor) {
-    f64 total = 0.0f;
-    f64 frequency = pow(2, octaves);
-    f64 amplitude = 1.0f;
-    f64 maxAmplitude = 0.0f;
-    f64 dx = 0.0f;
-    f64 dy = 0.0f;
-
-    for (int i = 0; i < octaves; ++i) {
-        auto data = NoiseWithDerivatives((primeIndex + i) % maxPrimeIndex, x / frequency, y / frequency);
-        frequency /= 2.0f;
-        dx += data.dx;
-        dy += data.dy;
+HeightSlopePair NoiseGenerator::GradientNoise2D(i32 primeIdx, f32 persistence, f64 x, f64 y, i32 octaves, f32 erosion) {
+    f64 total = 0.0;
+    f64 wavelength = 256.0;
+    f64 amplitude = 1.0;
+    f64 maxAmplitude = 0.0;
+    f64 dx = 0.0;
+    f64 dy = 0.0;
+    f64 totalSlope = 0.0;
+    for (int i = 0; i < octaves; i++) {
+        f64 warpFactor = 0.8;
+        f64 sampleX = (x / wavelength) + (dx * warpFactor);
+        f64 sampleY = (y / wavelength) + (dy * warpFactor);
+        NoiseGrad nPoint = NoiseWithDerivatives((primeIdx + i) % maxPrimeIndex, sampleX, sampleY);
+        dx += nPoint.dx;
+        dy += nPoint.dy;
         f64 slope = dx * dx + dy * dy;
-        f64 newAmplitude = amplitude / (1.0 + erosionFactor + slope);
-        total += data.val * newAmplitude;
-
+        totalSlope += slope;
+        f64 newAmplitude = amplitude / (1.0 + erosion * slope);
+        total += nPoint.val * newAmplitude;
         maxAmplitude += newAmplitude;
         amplitude *= persistence;
+        wavelength /= 2.0f;
     }
-    return total / maxAmplitude;
+    HeightSlopePair pair{};
+    pair.height = total / maxAmplitude;
+    pair.slope = totalSlope;
+    return pair;
 }
 
 
-
-f64 NoiseGenerator::LayerNoise2D(f64 x, f64 y, std::vector<NoiseLayer>& layers) {
+// TODO: COMPLETE THIS AND TRY THIS METHOD LATER
+f64 NoiseGenerator::LayerNoise2D(i32 primeIdx, f32 persistence, f64 x, f64 y, std::vector<TerrainNoiseLayer>& layers) {
     f64 total = 0;
     imax size = layers.size();
     for (imax i = 0; i < size; i++) {
-
-        total += Interpolate2DNoise((primeIndex + (i32)i) % maxPrimeIndex, x / layers[i].frequency, y / layers[i].frequency) * layers[i].amplitude;
+        total += Interpolate2DNoise((primeIdx + (i32)i) % maxPrimeIndex, x / layers[i].frequency, y / layers[i].frequency) * layers[i].amplitude;
     }
     return total;
 }
 
 
-bool NoiseGenerator::GenerateTerrainNoise(NoiseData& data) {
-
-    primeIndex = data.seed;
-    persistence = data.persistence;
-
+bool NoiseGenerator::GenerateTerrainHeightMap(TerrainHeightData& data, TerrainConfig& config) {
     if (data.sizeY == 0 && data.sizeX == 0) {
         std::cerr << "[noise generator] size is 0" << std::endl;
         return false;
     }
-    FreeDataNoise(data);
-    data.arraySize = data.sizeY * data.sizeX;
-    data.dataPtr.resize(data.arraySize);
-
-    // Initialize bounds
-    data.windowMaxY = data.sizeY / 2 - 1;
-    data.windowMinY = -data.sizeY / 2;
-    data.windowMaxX = data.sizeX / 2 - 1;
-    data.windowMinX = -data.sizeX / 2;
+    data.data.clear();
+    i32 arrayLen = data.sizeY * data.sizeX;
+    data.data.resize(arrayLen, 0);
+    data.slopes.resize(arrayLen, 0);
     // data.sourceCenterX = 0;
     // data.sourceCenterY = 0;
-    f64 integ;
-    switch (data.noiseType) {
-        case NoiseData::TYPE_PERLIN_SIMPLE: {
-            for (i32 y = data.windowMinY; y <= data.windowMaxY; y++) {
-                i32 bufferY = TrueMod(y, data.sizeY);
-                i32 startIdx = bufferY * data.sizeX;
-                for (i32 x = data.windowMinX; x <= data.windowMaxX; x++) {
-
-                    f64 val = ValueNoise_2D(x, y, data.octaves);
-                    val = (val + 1.0) / 2.0;
-                    // val = std::modf(val, &integ);
-                    i32 bufferX = TrueMod(x, data.sizeX);
-                    data.dataPtr[startIdx + bufferX] = static_cast<f32>(val);
-                }
-            }
-            break;
-        }
-        case NoiseData::TYPE_PERLIN_RIDGED: {
-            for (i32 y = data.windowMinY; y <= data.windowMaxY; y++) {
-                i32 bufferY = TrueMod(y, data.sizeY);
-                i32 startIdx = bufferY * data.sizeX;
-                for (i32 x = data.windowMinX; x <= data.windowMaxX; x++) {
-
-                    f64 val = RidgedNoise_2D(x, y, data.octaves);
-                    i32 bufferX = TrueMod(x, data.sizeX);
-                    data.dataPtr[startIdx + bufferX] = static_cast<f32>(val);
-                }
-            }
-            break;
-        }
-        case NoiseData::TYPE_DOMAIN_WARP: {
-            const f64 warpOffset = 5.2;
-            const f64 warpStrength = 15.0;
-            for (i32 y = data.windowMinY; y <= data.windowMaxY; y++) {
-                i32 bufferY = TrueMod(y, data.sizeY);
-                i32 startIdx = bufferY * data.sizeX;
-                for (i32 x = data.windowMinX; x <= data.windowMaxX; x++) {
-
-                    f64 warpX = ValueNoise_2D(x, y, 3) * warpStrength;
-                    f64 warpY = ValueNoise_2D(x + warpOffset, y + warpOffset, 3) * warpStrength;
-                    f64 val = ValueNoise_2D(x + warpX, y + warpY, data.octaves);
-                    val = (val + 1.0) / 2.0;
-
-                    i32 bufferX = TrueMod(x, data.sizeX);
-                    data.dataPtr[startIdx + bufferX] = static_cast<f32>(val);
-                }
-            }
-            break;
-        }
-        case NoiseData::TYPE_PERLIN_LAYERED: {
-            // TODO: Implement custom layers and weights
-            for (i32 y = data.windowMinY; y <= data.windowMaxY; y++) {
-                i32 bufferY = TrueMod(y, data.sizeY);
-                i32 startIdx = bufferY * data.sizeX;
-                for (i32 x = data.windowMinX; x <= data.windowMaxX; x++) {
-
-                    // f64 val = RidgedNoise_2D(x, y, data.octaves);
-                    // val = (val + 1.0) / 2.0;
-                    // val = std::modf(val, &integ);
-                    // i32 bufferX = TrueMod(x, data.sizeX);
-                    // data.dataPtr[startIdx + bufferX] = static_cast<f32>(val);
-                }
-            }
-            break;
-        }
-        case NoiseData::TYPE_DERIVATIVES: {
-            for (i32 y = data.windowMinY; y <= data.windowMaxY; y++) {
-                i32 bufferY = TrueMod(y, data.sizeY);
-                i32 startIdx = bufferY * data.sizeX;
-                for (i32 x = data.windowMinX; x <= data.windowMaxX; x++) {
-
-                    f64 val = GradientNoise2D(x, y, data.octaves, data.erosionFactor);
-                    // val = (val + 1.0) / 2.0;
-                    i32 bufferX = TrueMod(x, data.sizeX);
-                    data.dataPtr[startIdx + bufferX] = static_cast<f32>(val);
-                }
-            }
-            break;
-        }
-
-
-    }
-
-
+    GenerateHeightForCoordinatesInRange(data, config, data.windowMinX, data.windowMaxX, data.windowMinY, data.windowMaxY);
     data.isGenerated = true;
     return true;
 }
 
 
+void NoiseGenerator::GenerateHeightForCoordinatesInRange(TerrainHeightData& hData, TerrainConfig& config,
+    int xMin, int xMax, int yMin, int yMax)
+
+{
+    switch (hData.noiseType) {
+        // simplest
+        case TerrainHeightData::TYPE_PERLIN_SIMPLE: {
+            for (i32 y = yMin; y <= yMax; y++) {
+                i32 bufferY = TrueMod(y, hData.sizeY);
+                i32 startIdx = bufferY * hData.sizeX;
+                for (i32 x = xMin; x <= xMax; x++) {
+
+                    f64 val = ValueNoise_2D(config.seed, config.persistence, x, y, config.octaves);
+                    val = (val + 1.0) / 2.0;
+                    i32 bufferX = TrueMod(x, hData.sizeX);
+                    hData.data[startIdx + bufferX] = static_cast<f32>(val);
+                }
+            }
+            break;
+        }
+        // variation on simple perlin
+        case TerrainHeightData::TYPE_PERLIN_RIDGED: {
+            for (i32 y = yMin; y <= yMax; y++) {
+                i32 bufferY = TrueMod(y, hData.sizeY);
+                i32 startIdx = bufferY * hData.sizeX;
+
+                for (i32 x = xMin; x <= xMax; x++) {
+
+                    f64 val = RidgedNoise_2D(config.seed, config.persistence, x, y, config.octaves);
+                    i32 bufferX = TrueMod(x, hData.sizeX);
+                    hData.data[startIdx + bufferX] = static_cast<f32>(val);
+                }
+            }
+            break;
+        }
+        // doesn't give good results
+        case TerrainHeightData::TYPE_DOMAIN_WARP: {
+            const f64 warpOffset = 5.2;
+            const f64 warpStrength = 15.0;
+            for (i32 y = yMin; y <= yMax; y++) {
+                i32 bufferY = TrueMod(y, hData.sizeY);
+                i32 startIdx = bufferY * hData.sizeX;
+
+                for (i32 x = xMin; x <= xMax; x++) {
+
+                    f64 warpX = ValueNoise_2D(config.seed, config.persistence, x, y, 3) * warpStrength;
+                    f64 warpY = ValueNoise_2D(config.seed, config.persistence, x + warpOffset, y + warpOffset, 3) * warpStrength;
+                    f64 val = ValueNoise_2D(config.seed, config.persistence, x + warpX, y + warpY, config.octaves);
+                    val = (val + 1.0) / 2.0;
+
+                    i32 bufferX = TrueMod(x, hData.sizeX);
+                    hData.data[startIdx + bufferX] = static_cast<f32>(val);
+                }
+            }
+            break;
+        }
+        // TODO: reimplement correctly
+        case TerrainHeightData::TYPE_PERLIN_LAYERED: {
+            break;
+        }
+
+        // Complex. The one actually used!
+        case TerrainHeightData::TYPE_DERIVATIVES: {
+            for (i32 y = yMin; y <= yMax; y++) {
+                i32 bufferY = TrueMod(y, hData.sizeY);
+                i32 startIdx = bufferY * hData.sizeX;
+
+                for (i32 x = xMin; x <= xMax; x++) {
+                    auto heightSlope = GradientNoise2D(config.seed, config.persistence, x, y, config.octaves, config.erosionFactor);
+                    i32 bufferX = TrueMod(x, hData.sizeX);
+                    hData.data[startIdx + bufferX] = static_cast<f32>(heightSlope.height);
+                    hData.slopes[startIdx + bufferX] = heightSlope.slope;
+                }
+            }
+            break;
+        }
+
+    }
+}
 
 
-void NoiseGenerator::GenerateAdditionalPerlin(NoiseData& data, f32 cameraX, f32 cameraY) {
-    if (data.dataPtr.empty()) {
-        printf("ERROR null \n");
+
+void NoiseGenerator::GenerateBiomsInRange(BiomData& data,
+    TerrainHeightData& hMap,
+    SplatMapData& splatmap,
+    TerrainConfig& config,
+    i32 xMin, i32 xMax, i32 yMin, i32 yMax)
+{
+    if (data.sizeY == 0 || data.sizeX == 0) {
+        std::cerr << "Error, size is 0" << std::endl;
         return;
     }
-    i32 flooredX = floorl(cameraX);
-    i32 flooredY = floorl(cameraY);
-    i32 deltaX = flooredX - data.sourceCenterX;
-    i32 deltaY = flooredY - data.sourceCenterY;
-
-    if (deltaX == 0 && deltaY == 0) {
-        return; // No movement, skip generation
+    i32 len = data.sizeX * data.sizeY;
+    if (data.temperature.size() != len) {
+        data.temperature.resize(len, 0);
+    }
+    if (data.moisture.size() != len) {
+        data.moisture.resize(len, 0);
+    }
+    if (data.biomMap.size() != len) {
+        data.biomMap.resize(len, 0);
     }
 
-    // Y MOVEMENT (Update Rows)
-    // Moving Forward
-    while (data.sourceCenterY < flooredY) {
-        data.sourceCenterY++;
-        data.windowMaxY++;
-        data.windowMinY++;
-
-        i32 worldY = data.windowMaxY;
-        i32 bufferY = TrueMod(worldY, data.sizeY);
+    // printf("yMin %d, yMax %d, xMin %d, xMax %dm length: %d \n", yMin, yMax, xMin, xMax, len);
+    for (i32 y = yMin; y <= yMax; y++) {
+        i32 bufferY = TrueMod(y, data.sizeY);
         i32 startIdx = bufferY * data.sizeX;
 
-        printf("moving forward : %d , start idx: %d \n", flooredY, startIdx);
-        // Iterate exactly sizeX times across the current window
-        for (i32 i = 0; i < data.sizeX; i++) {
-            i32 worldX = data.windowMinX + i;
-            f64 val = ValueNoise_2D(worldX, worldY, data.octaves);
-            val = (val + 1.0) / 2.0;
-            i32 bufferX = TrueMod(worldX, data.sizeX);
-            f32 prevValue = data.dataPtr[startIdx + bufferX];
-            data.dataPtr[startIdx + bufferX] = static_cast<f32>(val);
+        for (i32 x = xMin; x <= xMax; x++) {
+
+            i32 bufferX = TrueMod(x, data.sizeX);
+            i32 i = startIdx + bufferX;
+
+            f32 temperature = ValueNoise_2D(config.temperatureMapSeed, config.temperatureMapPersistence, x+config.temperatureOffset[0], y+config.temperatureOffset[1], config.temperatureMapOctaves);
+            f32 moisture = ValueNoise_2D(config.moistureMapSeed, config.moistureMapPersistence, x+config.moistureOffset[0], y+config.moistureOffset[1], config.moistureMapOctaves);
+            temperature = (temperature + 1) / 2;
+            moisture = (moisture + 1) / 2;
+
+            data.temperature[i] = temperature;
+            data.moisture[i] = moisture;
+
+            // printf("temperature %f, moisture %f,  i %d \n", temperature, moisture, i);
+
+            f32 hRaw = hMap.data[i];
+            f32 hVis = std::pow(hRaw * TerrainConfig::TerrainHeightScale, TerrainConfig::HeightPower);
+            i16 Biom = 0;
+
+            if (hVis < config.waterLevel) { // near or below water
+                Biom = BiomData::BIOM_RiverSand;
+            }
+            else if (hVis < config.elevatedLevel) { // plains
+
+                if (temperature < config.temperatureCold) {
+
+                    if (moisture <= config.moistureDry)
+                        Biom = BiomData::BIOM_Tundra;
+                    else
+                        Biom = BiomData::BIOM_Taiga;
+                }
+                else if (temperature < config.temperatureNormal) {
+
+                    if (moisture <= config.moistureDry)
+                        Biom = BiomData::BIOM_Grass;
+                    else if (moisture <= config.moistureNormal)
+                        Biom = BiomData::BIOM_Forest;
+                    else
+                        Biom = BiomData::BIOM_Rainforest;
+
+                }
+                else {
+                    if (moisture <= config.moistureDry)
+                        Biom = BiomData::BIOM_Desert;
+                    else if (moisture <= config.moistureNormal)
+                        Biom = BiomData::BIOM_Savanna;
+                    else
+                        Biom = BiomData::BIOM_Rainforest;
+                }
+
+
+            }
+            else if (hVis < config.peakLevel){ // elevated
+
+                if (temperature < config.temperatureCold) {
+
+                    if (moisture <= config.moistureDry)
+                        Biom = BiomData::BIOM_Tundra;
+                    else
+                        Biom = BiomData::BIOM_Taiga;
+                }
+                else if (temperature < config.temperatureNormal) {
+
+                    if (moisture <= config.moistureDry)
+                        Biom = BiomData::BIOM_Grass;
+                    else if (moisture <= config.moistureNormal)
+                        Biom = BiomData::BIOM_Forest;
+                    else
+                        Biom = BiomData::BIOM_Rainforest;
+                }
+                else {
+                    if (moisture <= config.moistureDry)
+                        Biom = BiomData::BIOM_Desert;
+                    else if (moisture <= config.moistureNormal)
+                        Biom = BiomData::BIOM_Savanna;
+                    else
+                        Biom = BiomData::BIOM_Rainforest;
+                }
+            }
+            else { // very high
+
+                if (moisture <= config.moistureDry)
+                    Biom = BiomData::BIOM_Rock;
+                else
+                    Biom = BiomData::BIOM_Snow;
+            }
+            data.biomMap[i] = Biom;
         }
-        data.updated = true;
-    }
-
-    // Moving Backward
-    while (data.sourceCenterY > flooredY) {
-        data.sourceCenterY--;
-        data.windowMinY--;
-        data.windowMaxY--;
-
-        i32 worldY = data.windowMinY;
-        i32 bufferY = TrueMod(worldY, data.sizeY);
-        i32 startIdx = bufferY * data.sizeX;
-
-        for (i32 i = 0; i < data.sizeX; i++) {
-            i32 worldX = data.windowMinX + i;
-            f64 val = ValueNoise_2D(worldX, worldY, data.octaves);
-            val = (val + 1.0) / 2.0;
-            i32 bufferX = TrueMod(worldX, data.sizeX);
-            data.dataPtr[startIdx + bufferX] = static_cast<f32>(val);
-        }
-        data.updated = true;
-    }
-
-    // X MOVEMENT (Update Columns)
-    // Right
-    while (data.sourceCenterX < flooredX) {
-        data.sourceCenterX++;
-        data.windowMaxX++;
-        data.windowMinX++;
-
-        i32 worldX = data.windowMaxX;
-        i32 bufferX = TrueMod(worldX, data.sizeX);
-
-        for (i32 i = 0; i < data.sizeY; i++) {
-            i32 worldY = data.windowMinY + i;
-            f64 val = ValueNoise_2D(worldX, worldY, data.octaves);
-            val = (val + 1.0) / 2.0;
-            i32 bufferY = TrueMod(worldY, data.sizeY);
-            i32 startIdx = bufferY * data.sizeX;
-            data.dataPtr[startIdx + bufferX] = static_cast<f32>(val);
-        }
-        data.updated = true;
-    }
-    // Left
-    while (data.sourceCenterX > flooredX) {
-        data.sourceCenterX--;
-        data.windowMinX--;
-        data.windowMaxX--;
-        i32 worldX = data.windowMinX;
-        i32 bufferX = TrueMod(worldX, data.sizeX);
-
-        for (i32 i = 0; i < data.sizeY; i++) {
-            i32 worldY = data.windowMinY + i;
-            f64 val = ValueNoise_2D(worldX, worldY, data.octaves);
-            val = (val + 1.0) / 2.0;
-            i32 bufferY = TrueMod(worldY, data.sizeY);
-            i32 startIdx = bufferY * data.sizeX;
-            data.dataPtr[startIdx + bufferX] = static_cast<f32>(val);
-        }
-        data.updated = true;
     }
 }
 
 
 
-
-bool NoiseGenerator::FreeDataSplat(SplatMapData& map) {
-    if (map.isGenerated) {
-        map.isGenerated = false;
-
-        if (map.dataPtr != nullptr) {
-            delete[] map.dataPtr;
-            map.arraySize = 0;
-            return true;
-        }
-    }
-    return false;
-}
-
-
-
-bool NoiseGenerator::FreeDataNoise(NoiseData& noise) {
-    if (noise.isGenerated) {
-        noise.isGenerated = false;
-        noise.dataPtr.clear();
-        return true;
-    }
-    return false;
-}
-
-
-
-bool NoiseGenerator::GenerateSplatMapForTerrain(SplatMapData& splat, NoiseData& terrainNoise, f32 heightPower)
+bool NoiseGenerator::GenerateSplatMapForTerrain(Terrain& terrain, int xMin, int xMax, int yMin, int yMax)
 {
-    if (terrainNoise.dataPtr.empty()) {
+    auto& splatMap = terrain.terrainSplat;
+    auto& hMap = terrain.heightData;
+    auto& biomes = terrain.biomesData;
+    if (hMap.data.empty()) {
         std::cerr << "[NoiseGen] TerrainNoise.dataPtr is null!" << std::endl;
         return false;
     }
-    splat.Clear();
-
-    i32 channels = splat.stride;
+    i32 channels = splatMap.stride;
     if (channels == 0) {
-        splat.stride = channels = 4;
+        splatMap.stride = channels = 4;
     }
 
-    splat.sizeX = terrainNoise.sizeX;
-    splat.sizeY = terrainNoise.sizeY;
-    i32 totalSize = terrainNoise.arraySize * channels;
-    i32 readArraySize = terrainNoise.arraySize;
-    f32 hScale = terrainNoise.scale;
-    splat.arraySize = totalSize;
-    splat.dataPtr = new u8[totalSize];
-
-
-    f32 maxPossibleHeight = std::pow(0.8 * hScale, heightPower);
-
-    for (size_t i = 0; i < readArraySize; i++) {
-        f32 hRaw = terrainNoise.dataPtr[i];
-        f32 hVis = std::pow(hRaw * hScale, heightPower);
-        // relative height (0-1)
-        f32 rh = hVis / maxPossibleHeight;
-
-        // Weights
-        f32 wRock1 = 0.0f; // Deep
-        f32 wSand  = 0.0f; // Low ground
-        f32 wGrass = 0.0f; // Mid ground
-        f32 wRock2 = 0.0f; // Peaks
-        if (rh < splat.band1) {
-            wRock1 = 1.0;
-        }
-        else if (rh < splat.band2) {
-            wSand = 1.0;
-        }
-        else if (rh < splat.band3) {
-            wGrass = 1.0;
-        }
-        else if (rh < splat.band4) {
-            wRock2 = 1.0;
-        }
-        /* R */ splat.dataPtr[i * channels + 0] = static_cast<u8>(wRock1 * 255.0f);
-        /* G */ splat.dataPtr[i * channels + 1] = static_cast<u8>(wSand * 255.0f);
-        /* B */ splat.dataPtr[i * channels + 2] = static_cast<u8>(wGrass * 255.0f);
-        /* A */ splat.dataPtr[i * channels + 3] = static_cast<u8>(wRock2 * 255.0f);
+    i32 arrSize = hMap.data.size() * splatMap.stride;
+    if (splatMap.data.size() != arrSize) {
+        splatMap.data.resize(arrSize);
     }
-    splat.isGenerated = true;
+
+    splatMap.sizeX = hMap.sizeX;
+    splatMap.sizeY = hMap.sizeY;
+    for (i32 y = yMin; y <= yMax; y++)
+    {
+        i32 bufferY = TrueMod(y, splatMap.sizeY);
+        i32 startIdx = bufferY * splatMap.sizeX;
+        for (i32 x = xMin; x <= xMax; x++)
+        {
+            i32 bufferX = TrueMod(x, splatMap.sizeX);
+            i32 i = startIdx + bufferX;
+            // Weights
+            f32 wSand = 0.0f;
+            f32 wGrass  = 0.0f;
+            f32 wRock = 0.0f;
+            f32 wSnow = 0.0f;
+
+            i16 biome = biomes.biomMap[i];
+
+            f32 rawSlope = hMap.slopes[i];
+            f32 height = hMap.data[i];
+            height = max(height, 0.001f);
+            f32 trueSlope = TerrainConfig::HeightPower * std::pow(height * terrain.config.heightScale, TerrainConfig::HeightPower - 1.0f) * terrain.config.heightScale * rawSlope;
+            f32 slopeBlend = std::clamp(trueSlope / terrain.config.rockSteepness, 0.0f, 1.0f);
+            slopeBlend = slopeBlend * slopeBlend * (3.0f - 2.0f * slopeBlend); // Smoothstep
+
+            switch (biome) {
+                case BiomData::BIOM_None:  wSand = 1.0f; break;
+                case BiomData::BIOM_RiverSand: wSand = 1.0f; break;
+                case BiomData::BIOM_Grass: wGrass = 1.0f; break;
+                case BiomData::BIOM_Forest: wGrass = 1.0f; break;
+                case BiomData::BIOM_Pine: wGrass = 1.0f; break;
+                case BiomData::BIOM_Rock: wRock = 1.0f; break;
+                case BiomData::BIOM_Snow: wSnow = 1.0f; break;
+                case BiomData::BIOM_Desert: wSand = 1.0f; break;
+                case BiomData::BIOM_Rainforest: wGrass = 1.0f; break;
+                case BiomData::BIOM_Tundra: wSnow = 1.0f; break;
+                case BiomData::BIOM_Taiga: wSnow = 1.0f; break;
+                case BiomData::BIOM_Savanna: wGrass = 1.0f; break;
+                default: wGrass = 1.0f; break;
+            }
+
+            wSand  *= (1.0f - slopeBlend);
+            wGrass *= (1.0f - slopeBlend);
+            wSnow  *= (1.0f - slopeBlend);
+            wRock  += slopeBlend;
+            wRock   = std::clamp(wRock, 0.0f, 1.0f);
+
+            /* R */ splatMap.data[i * channels + 0] = static_cast<u8>(wSand * 255.0f);
+            /* G */ splatMap.data[i * channels + 1] = static_cast<u8>(wGrass * 255.0f);
+            /* B */ splatMap.data[i * channels + 2] = static_cast<u8>(wRock * 255.0f);
+            /* A */ splatMap.data[i * channels + 3] = static_cast<u8>(wSnow * 255.0f);
+        }
+    }
+
+    // Debugging
+    for (i32 y = yMin; y <= yMax; y += 10) {
+        i32 bufferY = TrueMod(y, splatMap.sizeY);
+        i32 startIdx = bufferY * splatMap.sizeX;
+        for (i32 x = xMin; x <= xMax; x += 10) {
+            i32 bufferX = TrueMod(x, splatMap.sizeX);
+
+            i32 i = startIdx + bufferX;
+            i16 biome = biomes.biomMap[i];
+            switch (biome) {
+                case BiomData::BIOM_None: printf("BIOM_None \n"); break;
+                case BiomData::BIOM_RiverSand: printf("BIOM_RiverSand \n"); break;
+                case BiomData::BIOM_Grass: printf("BIOM_Grass \n"); break;
+                case BiomData::BIOM_Forest: printf("BIOM_Forest \n"); break;
+                case BiomData::BIOM_Pine: printf("BIOM_Pine \n"); break;
+                case BiomData::BIOM_Rock: printf("BIOM_Rock \n"); break;
+                case BiomData::BIOM_Snow: printf("BIOM_Snow \n"); break;
+                case BiomData::BIOM_Desert: printf("BIOM_Desert \n"); break;
+                case BiomData::BIOM_Rainforest: printf("BIOM_Rainforest \n"); break;
+                case BiomData::BIOM_Tundra: printf("BIOM_Tundra \n"); break;
+                case BiomData::BIOM_Taiga: printf("BIOM_Taiga \n"); break;
+                case BiomData::BIOM_Savanna: printf("BIOM_Savanna \n"); break;
+            }
+        }
+    }
+
+
+    splatMap.isGenerated = true;
     return true;
 }
+
 

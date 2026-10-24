@@ -11,14 +11,13 @@ struct HandleSlot {
 
 template <typename T>
 class SlotMap {
-private:
-
 public:
     std::vector<u32> freeIndices = {};
+
     T nullItem = T();
 
-
     std::vector<T> slots = {};
+
     std::vector<HandleSlot> handles = {};
 
     i32 GetGenerationFor(i32 index) {
@@ -60,6 +59,7 @@ public:
         }
         return nullptr;
     }
+
     T& GetItemRef(Handle handle) {
         if (IsValid(handle)) {
             // printf(" [slot] [%d] returning data at %p  \n", handle.index, &slots[handle.index].data);
@@ -92,16 +92,24 @@ public:
         index = static_cast<u32>(slots.size());
 
         slots.push_back(T());
+
         handles.emplace_back();
 
         handles[index].active = true;
         handles[index].generation = 1;
+
         return { index, handles[index].generation };
     }
 
     T& GetNewObjectAndHandle(Handle& outHandle) {
-        auto temp = GetFreeHandle();
+        Handle temp = GetFreeHandle();
         outHandle.Copy(temp);
         return slots[outHandle.index];
+    }
+
+    void ClearAll() {
+        slots.clear();
+        handles.clear();
+        freeIndices.clear();
     }
 };
