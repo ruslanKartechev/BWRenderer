@@ -31,7 +31,8 @@ struct CombinedMeshIndexPair{
 
 struct CombinedMesh{
     Mesh mesh {};
-    std::vector<CombinedMeshIndexPair> indices {};
+    // Index Data per individual mesh (shifted w.r.t. global counter).
+    std::vector<CombinedMeshIndexPair> subMeshes {};
 };
 
 

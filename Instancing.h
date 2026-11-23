@@ -45,7 +45,6 @@ struct VegetationBuffer {
 
     u32 vegetationType {0};
     u32 generation {0};
-    u32 maxCount {100000000};
     bool active {true};
 
     MaterialHandle computeMaterial {};

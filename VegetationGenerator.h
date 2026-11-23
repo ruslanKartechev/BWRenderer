@@ -27,7 +27,9 @@ public:
     static void GenerateProceduralFlower(Mesh& mesh, const GrassGenConfig& config);
 
     static void GenerateDaisy(Mesh& mesh, const GrassGenConfig& config);
+
     static void GenerateRose(Mesh& mesh, const GrassGenConfig& config);
+
     static void GenerateTulip(Mesh& mesh, const GrassGenConfig& config);
 
 

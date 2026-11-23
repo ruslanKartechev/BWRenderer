@@ -470,7 +470,7 @@ CombinedArray<T> CombineAndFree(T* arr1, size_t size1, T* arr2, size_t size2) {
 
 
 CombinedMeshIndexPair Mesh_AddIntoCombined(CombinedMesh& uberMesh, Mesh& addedMesh) {
-    auto& indexData = uberMesh.indices.emplace_back();
+    auto& indexData = uberMesh.subMeshes.emplace_back();
 
     // How many actual vertices are there before adding
     i32 currentVertexCount = 0;

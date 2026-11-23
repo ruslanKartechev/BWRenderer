@@ -1,6 +1,6 @@
 #version 460 core
 
-#section Vertex
+///section Vertex
 
 layout(location = 0) in vec2 pos;
 layout(location = 1) in vec2 uv;
@@ -11,10 +11,10 @@ void main(){
     v_uv = uv;
 }
 
-#endsection
+///endsection
 
 
-#section Fragment
+///section Fragment
 
 layout(location = 0) out vec4 FragColor;
 layout(binding = 0) uniform sampler2D u_gAlbedoSmoothness;
@@ -57,6 +57,7 @@ void main(){
     vec3 normal = normalRead.xyz;
     vec3 color = albedoRead.rgb;
     float smoothness = albedoRead.w;
+    float reflectivity = 0.0;
     vec3 fragWorldPos = ReconstructWorldPos(v_uv, depth);
 
     vec3 invLightDir = normalize(-DIRECTIONAL_LIGHT.direction);
@@ -71,13 +72,12 @@ void main(){
     float lodLevel = (1.0 - smoothness) * 8.0;
     vec3 reflectionDir = reflect(-viewDir, normal);
     vec3 reflectionColor = textureLod(u_Skybox, reflectionDir, lodLevel).xyz;
-    vec3 environmentSpecular = reflectionColor * color * smoothness;
+    vec3 environmentSpecular = reflectionColor * color * reflectivity;
 
     vec3 outcolor = diffuseLight + specularColor + environmentSpecular;
-//    outcolor.x = vec3(1.0, 1.0, 1.0);
     FragColor = vec4(outcolor,  1.0);
 }
-#endsection
+///endsection
 
 
 

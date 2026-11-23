@@ -2,16 +2,16 @@
 #include "Engine.h"
 #include <iostream>
 #include <cmath>
-
 #include "Utils.h"
 
 #define DEBUG_SLOPE_TEXTURE
-#define maxPrimeIndex 10
+#define MAX_PRIME_IDX 10
 
 
 static constexpr f64 PI = 3.1415927;
+static constexpr f32 TWO_PI = 6.28318530718f;
 
-static int primes[maxPrimeIndex][3] = {
+static int primes[MAX_PRIME_IDX][3] = {
     { 995615039, 600173719, 701464987 },
     { 831731269, 162318869, 136250887 },
     { 174329291, 946737083, 245679977 },
@@ -25,15 +25,17 @@ static int primes[maxPrimeIndex][3] = {
 };
 
 
-f64 Noise(int i, int x, int y) {
+static f64 Noise(int i, int x, int y) {
     int n = x + y * 57;
     n = (n << 13) ^ n;
-    int a = primes[i][0], b = primes[i][1], c = primes[i][2];
-    int t = (n * (n * n * a + b) + c) & 0x7fffffff;
+    int a = primes[i][0];
+    int b = primes[i][1];
+    int c = primes[i][2];
+    int t = (n * (n * n * a + b) + c) & 0x7ffffff1;
     return 1.0 - (f64)(t)/1073741824.0;
 }
 
-f64 SmoothedNoise(int i, int x, int y) {
+static f64 SmoothedNoise(int i, int x, int y) {
     f64 corners = (Noise(i, x-1, y-1) + Noise(i, x+1, y-1) + Noise(i, x-1, y+1) + Noise(i, x+1, y+1)) / 16;
     f64 sides = (Noise(i, x-1, y) + Noise(i, x+1, y) + Noise(i, x, y-1) + Noise(i, x, y+1)) / 8;
     f64 center = Noise(i, x, y) / 4;
@@ -41,13 +43,14 @@ f64 SmoothedNoise(int i, int x, int y) {
 }
 
 
-f64 Interpolate(f64 a, f64 b, f64 x) {  // cosine interpolation
+// cosine interpolation
+static f64 Interpolate(f64 a, f64 b, f64 x) {
     f64 f = (1 - cos(x * PI)) * 0.5;
     return  a * (1 - f) + b * f;
 }
 
 
-f64 Interpolate2DNoise(i32 i, f64 x, f64 y) {
+static f64 Interpolate2DNoise(i32 i, f64 x, f64 y) {
     i32 integer_X = (i32)std::floor(x);
     f64 fractional_X = x - integer_X;
     i32 integer_Y = (i32)std::floor(y);
@@ -63,6 +66,65 @@ f64 Interpolate2DNoise(i32 i, f64 x, f64 y) {
     return Interpolate(i1, i2, fractional_Y);
 }
 
+f32 NoiseGenerator::TiledWindValue(i32 x, i32 y, i32 width, i32 height, std::vector<TilingWave>& waves) {
+    f32 u = (f32)x / (f32)width;
+    f32 v = (f32)y / (f32)height;
+
+    f32 val = 0.0f;
+    f32 total = 0.0f;
+    for (const auto& w : waves) {
+        f32 waveVal = std::sin(TWO_PI * (u * (f32)w.nx + v * (f32)w.ny) + w.phase);
+        val += waveVal * w.amplitude;
+        total += w.amplitude;
+    }
+    total = abs(total);
+    return (val + total) / (2 * total);
+}
+
+
+f32 NoiseGenerator::SineWindValue(std::vector<WindWave>& waves, f32 x, f32 y) {
+    f32 val = 0.0f;
+    f32 total = 0.0f;
+    for (const auto& w : waves) {
+        f32 len = std::sqrt(w.dirX * w.dirX + w.dirY * w.dirY);
+        f32 dx = w.dirX / len;
+        f32 dy = w.dirY / len;
+        f32 value = std::sin((x * dx + y * dy) * w.frequency + w.phase);
+        val += value * w.amplitude;
+        total += w.amplitude;
+    }
+    return val / total;
+}
+
+void NoiseGenerator::GenerateTilingWindMap(i32 worldSizeX, i32 worldSizeY, Texture& texture, std::vector<TilingWave>& waves){
+    texture.FreeData();
+    texture.SetPixelFormat(Texture::TEX_FORMAT_R32);
+    imax size = texture.height * texture.width;
+    f32* dataPtr = new f32[size];
+    i32 hi = 0;
+    for (i32 y = 0; y < texture.height; y++) {
+        for (i32 x = 0; x < texture.width; x++) {
+            dataPtr[hi++] = TiledWindValue(x, y, worldSizeX, worldSizeY, waves);
+        }
+    }
+    texture.SetFloatDataPtr(dataPtr);
+
+}
+
+
+void NoiseGenerator::GenerateWindMap(Texture& texture, std::vector<WindWave>& waves) {
+    texture.FreeData();
+    texture.SetPixelFormat(Texture::TEX_FORMAT_R32);
+    imax size = texture.height * texture.width;
+    f32* dataPtr = new f32[size];
+    i32 hi = 0;
+    for (i32 y = 0; y < texture.height; y++) {
+        for (i32 x = 0; x < texture.width; x++) {
+            dataPtr[hi++] = SineWindValue(waves, x, y);
+        }
+    }
+    texture.SetFloatDataPtr(dataPtr);
+}
 
 NoiseGrad NoiseGenerator::NoiseWithDerivatives(i32 primeIndexOffset, f64 x, f64 y) {
     NoiseGrad output = {};
@@ -106,7 +168,7 @@ f64 NoiseGenerator::RidgedNoise_2D(i32 primeIdx, f32 persistence, f64 x, f64 y, 
     f64 maxAmp = 0.0;
     for (int i = 0; i < octaves; ++i) {
         frequency /= 2;
-        f64 n = Interpolate2DNoise((primeIdx + i) % maxPrimeIndex, x / frequency, y / frequency);
+        f64 n = Interpolate2DNoise((primeIdx + i) % MAX_PRIME_IDX, x / frequency, y / frequency);
         n = 1.0 - std::abs(n);
         n *= n;
         total += n * amplitude * weight;
@@ -119,14 +181,14 @@ f64 NoiseGenerator::RidgedNoise_2D(i32 primeIdx, f32 persistence, f64 x, f64 y, 
     return total / maxAmp;
 }
 
-
+// Initial Frequency is set to 256
 f64 NoiseGenerator::ValueNoise_2D(i32 primeIdx, f32 persistence, f64 x, f64 y, i32 octaves) {
     f64 total = 0.0f;
-    f64 frequency = 256.0f;
     f64 amplitude = 1.0f;
+    f64 frequency = 256.0f;
     for (int i = 0; i < octaves; ++i) {
         amplitude *= persistence;
-        total += Interpolate2DNoise((primeIdx + i) % maxPrimeIndex, x / frequency, y / frequency) * amplitude;
+        total += Interpolate2DNoise((primeIdx + i) % MAX_PRIME_IDX, x / frequency, y / frequency) * amplitude;
         frequency /= 2.0f;
     }
     return total;
@@ -145,7 +207,7 @@ HeightSlopePair NoiseGenerator::GradientNoise2D(i32 primeIdx, f32 persistence, f
         f64 warpFactor = 0.8;
         f64 sampleX = (x / wavelength) + (dx * warpFactor);
         f64 sampleY = (y / wavelength) + (dy * warpFactor);
-        NoiseGrad nPoint = NoiseWithDerivatives((primeIdx + i) % maxPrimeIndex, sampleX, sampleY);
+        NoiseGrad nPoint = NoiseWithDerivatives((primeIdx + i) % MAX_PRIME_IDX, sampleX, sampleY);
         dx += nPoint.dx;
         dy += nPoint.dy;
         f64 slope = dx * dx + dy * dy;
@@ -168,7 +230,7 @@ f64 NoiseGenerator::LayerNoise2D(i32 primeIdx, f32 persistence, f64 x, f64 y, st
     f64 total = 0;
     imax size = layers.size();
     for (imax i = 0; i < size; i++) {
-        total += Interpolate2DNoise((primeIdx + (i32)i) % maxPrimeIndex, x / layers[i].frequency, y / layers[i].frequency) * layers[i].amplitude;
+        total += Interpolate2DNoise((primeIdx + (i32)i) % MAX_PRIME_IDX, x / layers[i].frequency, y / layers[i].frequency) * layers[i].amplitude;
     }
     return total;
 }
@@ -466,30 +528,30 @@ bool NoiseGenerator::GenerateSplatMapForTerrain(Terrain& terrain, int xMin, int 
     }
 
     // Debugging
-    for (i32 y = yMin; y <= yMax; y += 10) {
-        i32 bufferY = TrueMod(y, splatMap.sizeY);
-        i32 startIdx = bufferY * splatMap.sizeX;
-        for (i32 x = xMin; x <= xMax; x += 10) {
-            i32 bufferX = TrueMod(x, splatMap.sizeX);
-
-            i32 i = startIdx + bufferX;
-            i16 biome = biomes.biomMap[i];
-            switch (biome) {
-                case BiomData::BIOM_None: printf("BIOM_None \n"); break;
-                case BiomData::BIOM_RiverSand: printf("BIOM_RiverSand \n"); break;
-                case BiomData::BIOM_Grass: printf("BIOM_Grass \n"); break;
-                case BiomData::BIOM_Forest: printf("BIOM_Forest \n"); break;
-                case BiomData::BIOM_Pine: printf("BIOM_Pine \n"); break;
-                case BiomData::BIOM_Rock: printf("BIOM_Rock \n"); break;
-                case BiomData::BIOM_Snow: printf("BIOM_Snow \n"); break;
-                case BiomData::BIOM_Desert: printf("BIOM_Desert \n"); break;
-                case BiomData::BIOM_Rainforest: printf("BIOM_Rainforest \n"); break;
-                case BiomData::BIOM_Tundra: printf("BIOM_Tundra \n"); break;
-                case BiomData::BIOM_Taiga: printf("BIOM_Taiga \n"); break;
-                case BiomData::BIOM_Savanna: printf("BIOM_Savanna \n"); break;
-            }
-        }
-    }
+    // for (i32 y = yMin; y <= yMax; y += 10) {
+    //     i32 bufferY = TrueMod(y, splatMap.sizeY);
+    //     i32 startIdx = bufferY * splatMap.sizeX;
+    //     for (i32 x = xMin; x <= xMax; x += 10) {
+    //         i32 bufferX = TrueMod(x, splatMap.sizeX);
+    //
+    //         i32 i = startIdx + bufferX;
+    //         i16 biome = biomes.biomMap[i];
+    //         switch (biome) {
+    //             case BiomData::BIOM_None: printf("BIOM_None \n"); break;
+    //             case BiomData::BIOM_RiverSand: printf("BIOM_RiverSand \n"); break;
+    //             case BiomData::BIOM_Grass: printf("BIOM_Grass \n"); break;
+    //             case BiomData::BIOM_Forest: printf("BIOM_Forest \n"); break;
+    //             case BiomData::BIOM_Pine: printf("BIOM_Pine \n"); break;
+    //             case BiomData::BIOM_Rock: printf("BIOM_Rock \n"); break;
+    //             case BiomData::BIOM_Snow: printf("BIOM_Snow \n"); break;
+    //             case BiomData::BIOM_Desert: printf("BIOM_Desert \n"); break;
+    //             case BiomData::BIOM_Rainforest: printf("BIOM_Rainforest \n"); break;
+    //             case BiomData::BIOM_Tundra: printf("BIOM_Tundra \n"); break;
+    //             case BiomData::BIOM_Taiga: printf("BIOM_Taiga \n"); break;
+    //             case BiomData::BIOM_Savanna: printf("BIOM_Savanna \n"); break;
+    //         }
+    //     }
+    // }
 
 
     splatMap.isGenerated = true;

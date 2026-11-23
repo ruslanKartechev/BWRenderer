@@ -1,5 +1,5 @@
 #version 460 core
-#section Vertex
+///section Vertex
 
 layout (location = 0) in vec3 position;
 layout (location = 1) in vec2 uv;
@@ -14,7 +14,7 @@ out vec3 FragPos;
 
 uniform mat4 MATRIX_VIEW;
 uniform mat4 MATRIX_PROJECTION;
-uniform vec4 _COLOR_TINT;
+uniform vec4 _ColorTint;
 uniform sampler2D _BASE_MAP;
 
 void main(){
@@ -23,14 +23,14 @@ void main(){
     mat3 normalMatrix = mat3(transpose(inverse(modelMatrix)));
     out_normal = normalize(normalMatrix * normal);
     v_uv = uv;
-    out_vertColor = vec4(_COLOR_TINT.xyz, 1);
+    out_vertColor = vec4(_ColorTint.xyz, 1);
 
 }
-#endsection
+///endsection
 
 
 
-#section Fragment
+///section Fragment
 
 layout(location = 0) out vec4 u_gAlbedoSmoothness;
 layout(location = 1) out vec4 u_gNormal;
@@ -64,4 +64,4 @@ void main(){
     u_gAlbedoSmoothness = vec4(normalize(texColor * out_vertColor).xyz, 0.0);
     u_gNormal = vec4(normalize(out_normal), 0.0); // 0.0 for SSR power
 }
-#endsection
+///endsection

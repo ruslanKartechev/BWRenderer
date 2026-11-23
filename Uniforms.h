@@ -12,22 +12,28 @@ inline const char* ID_UNIFORM_VIEW = "MATRIX_VIEW";
 inline const char* ID_UNIFORM_PROJECTION = "MATRIX_PROJECTION";
 inline const char* ID_UNIFORM_PROJECTION_INVERSE = "MATRIX_INVERSE_PROJECTION";
 
-inline const char* ID_UNIFORM_TIME = "_GLOBAL_TIME";
-inline const char* ID_CAMERA_POSITION = "_CAMERA_POSITION";
+inline const char* ID_GlobalTime = "_GlobalTime";
+
+inline const char* ID_CameraPosition = "_CameraPosition";
 inline const char* ID_UNIFORM_VIEW_POS = "VIEW_POS";
 inline const char* ID_UNIFORM_AMBIENT_LIGHT_COLOR = "_AMBIENT_LIGHT_COLOR";
 inline const char* ID_UNIFORM_AMBIENT_LIGHT_INTENSITY = "_AMBIENT_LIGHT_INTENSITY";
 
-inline const char* ID_COLOR_TINT = "_COLOR_TINT";
+inline const char* ID_ColorTint = "_ColorTint";
+inline const char* ID_GrassColor1 = "_GrassColor1";
+inline const char* ID_GrassColor2 = "_GrassColor2";
+
+inline const char* Id_ColorMap = "_COLOR_MAP";
+inline const char* ID_WindMap = "_WindMap";
 inline const char* ID_BASE_MAP = "_BASE_MAP";
 inline const char* ID_NORMAL_MAP = "_NORMAL_MAP";
 inline const char* ID_ALPHA_CLIP_VALUE = "_ALPHA_CLIP_VALUE";
-
+inline const char* ID_TerrainSize = "_TerrainSize";
 /// Tiling (xy) and Offset (zw)
 inline const char* ID_BASE_MAP_TO = "_BASE_MAP_TO";
 
 /// Reflections from the skybox
-inline const char* ID_SMOOTHNESS = "_SMOOTHNESS";
+inline const char* ID_Smoothness = "_SMOOTHNESS";
 inline const char* ID_METALLIC = "_METALLIC";
 
 inline const char* ID_SKYBOX_BRIGHTNESS = "_BRIGHTNESS";

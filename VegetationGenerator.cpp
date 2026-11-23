@@ -3,94 +3,14 @@
 #include <cmath>
 #include <vector>
 #include <cstring>
-const f32 PI = 3.14159265359f;
 
-void VegetationGenerator::GenerateGrassBlade(Mesh& outMesh,  GrassGenConfig& config)
-{
-    constexpr i32 MIN_STEPS = 3;
-    config.stepsCount = std::clamp(config.stepsCount, MIN_STEPS, 1024*1024);
-    // X,Y,Z, U,V
-    outMesh.stride = 5;
-    outMesh.startIndexVertex = 0;
-    outMesh.startIndexUV = 3;
-    // unused
-    outMesh.startIndexNormals = -1;
-    outMesh.startIndexColor = -1;
-    outMesh.startIndexTangent = -1;
-
-    outMesh.vertexDataCount = (config.stepsCount * 2 - 1 ) * outMesh.stride;
-    outMesh.indexCount = (config.stepsCount * 2 - 1) * 3;
-    outMesh.vertexData = new f32[outMesh.vertexDataCount];
-    outMesh.indexData = new i32[outMesh.indexCount];
-    // vertices
-    i32 vertIdx = 0;
-    f32 hw = config.width * 0.5f;
-    f32 uMin = -hw / config.height;
-    f32 uMax = -uMin;
-    i32 step = 0;
-    for (; step < config.stepsCount-1; step++) {
-        f32 v = (f32)step / (f32)(config.stepsCount-1); // 0-1 height
-        f32 y = v * config.height;
-        f32 x = std::lerp(config.widthBase, config.width, (f32)step / (config.stepsCount-1));
-        // Left vertex
-        {
-            outMesh.vertexData[vertIdx + 0] = -x;
-            outMesh.vertexData[vertIdx + 1] = y;
-            outMesh.vertexData[vertIdx + 2] = 0;
-            outMesh.vertexData[vertIdx + 3] = uMin;
-            outMesh.vertexData[vertIdx + 4] = v;
-            vertIdx += outMesh.stride;
-        }
-        // Right vertex
-        {
-            outMesh.vertexData[vertIdx + 0] = x;
-            outMesh.vertexData[vertIdx + 1] = y;
-            outMesh.vertexData[vertIdx + 2] = 0;
-            outMesh.vertexData[vertIdx + 3] = uMax;
-            outMesh.vertexData[vertIdx + 4] = v;
-            vertIdx += outMesh.stride;
-        }
-    }
-    // Top vertex (only one at the last layer)
-    {
-        outMesh.vertexData[vertIdx + 0] = std::lerp(-hw, +hw, config.topPointXLerp);
-        outMesh.vertexData[vertIdx + 1] = config.height;
-        outMesh.vertexData[vertIdx + 2] = 0.0f;
-        outMesh.vertexData[vertIdx + 3] = 0.0f;
-        outMesh.vertexData[vertIdx + 4] = 1.0f;
-    }
-
-    vertIdx = 0;
-    step = 1;
-    for (; step < config.stepsCount-1; step++) {
-        outMesh.indexData[vertIdx++] = (step-1) * 2; // bottom left
-        outMesh.indexData[vertIdx++] = step * 2 + 1; // top right
-        outMesh.indexData[vertIdx++] = step * 2; // top left
-
-        outMesh.indexData[vertIdx++] = (step-1) * 2; // bottom left
-        outMesh.indexData[vertIdx++] = (step-1) * 2 + 1; // bottom right
-        outMesh.indexData[vertIdx++] = step * 2 + 1; // top right
-    }
-    step = config.stepsCount-1;
-    outMesh.indexData[vertIdx++] = (step-1) * 2;
-    outMesh.indexData[vertIdx++] = (step-1) * 2 + 1;
-    outMesh.indexData[vertIdx++] = step * 2;
-}
-
-
-// Matches vertex data stride
-struct GrassVertex {
-    f32 x, y, z;
-    f32 u, v;
-    f32 nx, ny, nz;
-};
-
-
+constexpr f32 PI = 3.14159265359f;
 // 29 Vertices * 8 Floats (Stride) = 232 Floats
-const i32 TULIP_VERTEX_DATA_SIZE = 232;
-const i32 TULIP_INDEX_DATA_SIZE = 78;
+constexpr i32 TULIP_VERTEX_DATA_SIZE = 232;
+constexpr i32 TULIP_INDEX_DATA_SIZE = 78;
+constexpr i32 STRIDE = 8;
 
-const f32 TULIP_VERTEX_DATA[TULIP_VERTEX_DATA_SIZE] = {
+constexpr f32 TULIP_VERTEX_DATA[TULIP_VERTEX_DATA_SIZE] = {
     // STEM (Crossed Quad, Y: 0.0 to 0.7)
     // X       Y       Z         U      V       NX    NY    NZ
      0.00f,  0.00f, -0.02f,    0.0f,  0.0f,   0.0f, 1.0f, 0.0f, // 0: Base
@@ -152,6 +72,88 @@ const u32 TULIP_INDEX_DATA[] = {
 };
 
 
+struct GrassVertex {
+    f32 x, y, z; // positions
+    f32 u, v; // uvs
+    f32 nx, ny, nz; // normals
+};
+
+// Not In Use
+void VegetationGenerator::GenerateGrassBlade(Mesh& outMesh, GrassGenConfig& config)
+{
+    constexpr i32 MIN_STEPS = 3;
+    config.stepsCount = std::clamp(config.stepsCount, MIN_STEPS, 1024 * 1024);
+    // X,Y,Z,    U,V
+    outMesh.stride = 5;
+    outMesh.startIndexVertex = 0;
+    outMesh.startIndexUV = 3;
+    // unused
+    outMesh.startIndexNormals = -1;
+    outMesh.startIndexColor = -1;
+    outMesh.startIndexTangent = -1;
+
+    outMesh.vertexDataCount = (config.stepsCount * 2 - 1 ) * outMesh.stride;
+    outMesh.indexCount = (config.stepsCount * 2 - 1) * 3;
+    outMesh.vertexData = new f32[outMesh.vertexDataCount];
+    outMesh.indexData = new i32[outMesh.indexCount];
+    // vertices
+    i32 vertIdx = 0;
+    f32 hw = config.width * 0.5f;
+    f32 uMin = -hw / config.height;
+    f32 uMax = -uMin;
+    i32 step = 0;
+    for (; step < config.stepsCount - 1; step++) {
+        f32 v = (f32)step / (f32)(config.stepsCount-1); // 0-1 height
+        f32 y = v * config.height;
+        f32 x = std::lerp(config.widthBase, config.width, (f32)step / (config.stepsCount - 1));
+        // printf("---- uv.V %f  (%d)  \n", v, step );
+        // Left vertex
+        {
+            outMesh.vertexData[vertIdx + 0] = -x;
+            outMesh.vertexData[vertIdx + 1] = y;
+            outMesh.vertexData[vertIdx + 2] = 0;
+            outMesh.vertexData[vertIdx + 3] = uMin;
+            outMesh.vertexData[vertIdx + 4] = v;
+            vertIdx += outMesh.stride;
+        }
+        // Right vertex
+        {
+            outMesh.vertexData[vertIdx + 0] = x;
+            outMesh.vertexData[vertIdx + 1] = y;
+            outMesh.vertexData[vertIdx + 2] = 0;
+            outMesh.vertexData[vertIdx + 3] = uMax;
+            outMesh.vertexData[vertIdx + 4] = v;
+            vertIdx += outMesh.stride;
+        }
+    }
+    // Top vertex (only one at the last layer)
+    {
+        outMesh.vertexData[vertIdx + 0] = std::lerp(-hw, +hw, config.topPointXLerp);
+        outMesh.vertexData[vertIdx + 1] = config.height;
+        outMesh.vertexData[vertIdx + 2] = 0.0f;
+        outMesh.vertexData[vertIdx + 3] = 0.0f;
+        outMesh.vertexData[vertIdx + 4] = 1.0f;
+    }
+
+    vertIdx = 0;
+    step = 1;
+    for (; step < config.stepsCount-1; step++) {
+        outMesh.indexData[vertIdx++] = (step-1) * 2; // bottom left
+        outMesh.indexData[vertIdx++] = step * 2 + 1; // top right
+        outMesh.indexData[vertIdx++] = step * 2; // top left
+
+        outMesh.indexData[vertIdx++] = (step-1) * 2; // bottom left
+        outMesh.indexData[vertIdx++] = (step-1) * 2 + 1; // bottom right
+        outMesh.indexData[vertIdx++] = step * 2 + 1; // top right
+    }
+    step = config.stepsCount-1;
+    outMesh.indexData[vertIdx++] = (step-1) * 2;
+    outMesh.indexData[vertIdx++] = (step-1) * 2 + 1;
+    outMesh.indexData[vertIdx++] = step * 2;
+}
+
+
+
 
 void VegetationGenerator::GenerateGrassTufts(Mesh& mesh, const GrassGenConfig& config) {
     std::vector<GrassVertex> verts {};
@@ -162,7 +164,7 @@ void VegetationGenerator::GenerateGrassTufts(Mesh& mesh, const GrassGenConfig& c
     const f32 tiltStrength = 0.25f; // How far the blades bow outward
     verts.reserve(32);
     for (i32 i = 0; i < stemCount; i++) {
-        // Rotate each blade by 120 degrees (if stemCount is 3) to fan them in a circle
+        // Rotate each blade by 120 degrees (if stemCount is 3) to form a circle
         f32 yaw = (f32)i * (2.0f * PI / (f32)stemCount);
         f32 cosYaw = cosf(yaw);
         f32 sinYaw = sinf(yaw);
@@ -170,24 +172,26 @@ void VegetationGenerator::GenerateGrassTufts(Mesh& mesh, const GrassGenConfig& c
         i32 prevLeft = -1;
         i32 prevRight = -1;
 
+        const f32 offset = 0.1f;
+        f32 ox = -0.0f * cosYaw - offset * sinYaw;
+        f32 oz = -0.0f * sinYaw + offset * cosYaw;
+
         for (i32 s = 0; s < config.stepsCount; s++) {
             f32 v = (f32)s / (f32)config.stepsCount;
             f32 currentHeight = v * config.height;
 
             // Quadratic outward curve along local Z
             f32 localZ = (v * v) * tiltStrength;
-            // Taper
             f32 currentWidth = config.width * (1.0f - (v * config.topPointXLerp));
             f32 halfWidth = currentWidth * 0.5f;
-
             // Rotation
-            f32 lx = -halfWidth * cosYaw - localZ * sinYaw;
+            f32 lx = ox + -halfWidth * cosYaw - localZ * sinYaw;
             f32 ly = currentHeight;
-            f32 lz = -halfWidth * sinYaw + localZ * cosYaw;
+            f32 lz = oz + -halfWidth * sinYaw + localZ * cosYaw;
 
-            f32 rx = halfWidth * cosYaw - localZ * sinYaw;
+            f32 rx = ox + halfWidth * cosYaw - localZ * sinYaw;
             f32 ry = currentHeight;
-            f32 rz = halfWidth * sinYaw + localZ * cosYaw;
+            f32 rz = oz + halfWidth * sinYaw + localZ * cosYaw;
 
             i32 curLeft = (i32)verts.size(); // left verts
             verts.push_back({lx, ly, lz,  0.0f, v,  0.0f, 1.0f, 0.0f});
@@ -199,7 +203,6 @@ void VegetationGenerator::GenerateGrassTufts(Mesh& mesh, const GrassGenConfig& c
                 indices.push_back(prevLeft); indices.push_back(prevRight); indices.push_back(curLeft);
                 indices.push_back(prevRight); indices.push_back(curRight); indices.push_back(curLeft);
             }
-
             prevLeft = curLeft;
             prevRight = curRight;
         }
@@ -208,9 +211,9 @@ void VegetationGenerator::GenerateGrassTufts(Mesh& mesh, const GrassGenConfig& c
         f32 tipHeight = config.height;
         f32 tipLocalZ = tiltStrength;
 
-        f32 tipX = -tipLocalZ * sinYaw;
+        f32 tipX = ox + -tipLocalZ * sinYaw;
         f32 tipY = tipHeight;
-        f32 tipZ = tipLocalZ * cosYaw;
+        f32 tipZ = oz + tipLocalZ * cosYaw;
 
         i32 tipIndex = (i32)verts.size();
         // UV
@@ -241,28 +244,272 @@ void VegetationGenerator::GenerateGrassTufts(Mesh& mesh, const GrassGenConfig& c
 }
 
 
-void VegetationGenerator::GenerateDaisy(Mesh& mesh, const GrassGenConfig& config) {
+// Helper function: Builds a stem and two curved leaves (UV U in [0, 1])
+static void BuildStemAndLeaves(std::vector<GrassVertex>& verts, std::vector<i32>& indices, f32 stemHeight, f32 stemWidth) {
+    f32 hw = stemWidth * 0.5f;
+    // --- CROSSED QUAD STEM ---
+    i32 bIdx = (i32)verts.size();
+    // Quad 1 (Z-axis plane)
+    verts.push_back({-hw, 0.0f, 0.0f,        0.0f, 0.0f,  0.0f, 1.0f, 0.0f}); // 0
+    verts.push_back({ hw, 0.0f, 0.0f,        1.0f, 0.0f,  0.0f, 1.0f, 0.0f}); // 1
+    verts.push_back({-hw, stemHeight, 0.0f,  0.0f, 1.0f,  0.0f, 1.0f, 0.0f}); // 2
+    verts.push_back({ hw, stemHeight, 0.0f,  1.0f, 1.0f,  0.0f, 1.0f, 0.0f}); // 3
+    // Quad 2 (X-axis plane)
+    verts.push_back({0.0f, 0.0f, -hw,        0.0f, 0.0f,  0.0f, 1.0f, 0.0f}); // 4
+    verts.push_back({0.0f, 0.0f,  hw,        1.0f, 0.0f,  0.0f, 1.0f, 0.0f}); // 5
+    verts.push_back({0.0f, stemHeight, -hw,  0.0f, 1.0f,  0.0f, 1.0f, 0.0f}); // 6
+    verts.push_back({0.0f, stemHeight,  hw,  1.0f, 1.0f,  0.0f, 1.0f, 0.0f}); // 7
+    // Stem Triangles
+    indices.push_back(bIdx + 0); indices.push_back(bIdx + 3); indices.push_back(bIdx + 2);
+    indices.push_back(bIdx + 0); indices.push_back(bIdx + 1); indices.push_back(bIdx + 3);
+    indices.push_back(bIdx + 4); indices.push_back(bIdx + 7); indices.push_back(bIdx + 6);
+    indices.push_back(bIdx + 4); indices.push_back(bIdx + 5); indices.push_back(bIdx + 7);
+
+    // // --- LEAF 1 (Right) ---
+    // i32 leaf1Base = (i32)verts.size();
+    // f32 l1Y = stemHeight * 0.25f;
+    // verts.push_back({ 0.00f, l1Y + 0.00f, 0.00f,   0.5f, 0.0f,  0.0f, 1.0f, 0.0f}); // 0: Root
+    // verts.push_back({ 0.12f, l1Y + 0.15f, 0.04f,   0.0f, 0.5f,  0.0f, 1.0f, 0.0f}); // 1: Mid Left
+    // verts.push_back({ 0.08f, l1Y + 0.15f,-0.04f,   1.0f, 0.5f,  0.0f, 1.0f, 0.0f}); // 2: Mid Right
+    // verts.push_back({ 0.22f, l1Y + 0.35f, 0.00f,   0.5f, 1.0f,  0.0f, 1.0f, 0.0f}); // 3: Tip
+    //
+    // indices.push_back(leaf1Base + 0); indices.push_back(leaf1Base + 1); indices.push_back(leaf1Base + 2);
+    // indices.push_back(leaf1Base + 1); indices.push_back(leaf1Base + 3); indices.push_back(leaf1Base + 2);
+    //
+    // // --- LEAF 2 (Left) ---
+    // i32 leaf2Base = (i32)verts.size();
+    // f32 l2Y = stemHeight * 0.40f;
+    // verts.push_back({ 0.00f, l2Y + 0.00f, 0.00f,   0.5f, 0.0f,  0.0f, 1.0f, 0.0f}); // 0: Root
+    // verts.push_back({-0.12f, l2Y + 0.15f, 0.04f,   0.0f, 0.5f,  0.0f, 1.0f, 0.0f}); // 1: Mid Left
+    // verts.push_back({-0.08f, l2Y + 0.15f,-0.04f,   1.0f, 0.5f,  0.0f, 1.0f, 0.0f}); // 2: Mid Right
+    // verts.push_back({-0.22f, l2Y + 0.35f, 0.00f,   0.5f, 1.0f,  0.0f, 1.0f, 0.0f}); // 3: Tip
+    //
+    // indices.push_back(leaf2Base + 0); indices.push_back(leaf2Base + 2); indices.push_back(leaf2Base + 1);
+    // indices.push_back(leaf2Base + 1); indices.push_back(leaf2Base + 2); indices.push_back(leaf2Base + 3);
 }
 
-void VegetationGenerator::GenerateRose(Mesh& mesh, const GrassGenConfig& config) {
-}
+// Convertx a vertor of packed 'GrassVertex' into raw GL style mesh-data
+static void CreateFinalMeshData(Mesh& mesh, const std::vector<GrassVertex>& verts, const std::vector<i32>& indices) {
+    mesh.vertexDataCount = (i32)verts.size() * 8;
+    mesh.indexCount = (i32)indices.size();
+    mesh.stride = STRIDE;
 
-
-void VegetationGenerator::GenerateTulip(Mesh& mesh, const GrassGenConfig& config) {
-
-    mesh.vertexDataCount = TULIP_VERTEX_DATA_SIZE;
-    mesh.indexCount = TULIP_INDEX_DATA_SIZE;
-    mesh.stride = 8;
     mesh.vertexData = new f32[mesh.vertexDataCount];
-    memcpy(mesh.vertexData, TULIP_VERTEX_DATA, mesh.vertexDataCount * sizeof(f32));
+    memcpy(mesh.vertexData, verts.data(), mesh.vertexDataCount * sizeof(f32));
+
     mesh.indexData = new i32[mesh.indexCount];
-    memcpy(mesh.indexData, TULIP_INDEX_DATA, mesh.indexCount * sizeof(i32));
+    memcpy(mesh.indexData, indices.data(), mesh.indexCount * sizeof(i32));
+
     mesh.startIndexVertex = 0;
     mesh.startIndexUV = 3;
     mesh.startIndexNormals = 5;
     mesh.startIndexColor = -1;
     mesh.startIndexTangent = -1;
 }
+
+
+void VegetationGenerator::GenerateDaisy(Mesh& mesh, const GrassGenConfig& config) {
+    std::vector<GrassVertex> verts;
+    std::vector<i32> indices;
+
+    const f32 stemHeight = config.height;
+    BuildStemAndLeaves(verts, indices, stemHeight, 0.02f);
+
+    // --- CENTRAL DISC (Yellow, U = 10.5) ---
+    f32 discY = stemHeight;
+    f32 discRadius = 0.05f;
+    i32 discCenterIdx = (i32)verts.size();
+    verts.push_back({0.0f, discY + 0.01f, 0.0f,  10.5f, 0.5f,  0.0f, 1.0f, 0.0f});
+
+    const i32 discSegments = 12;
+    i32 discRingBase = (i32)verts.size();
+    for (i32 i = 0; i < discSegments; i++) {
+        f32 rad = (f32)i * (2.0f * PI / (f32)discSegments);
+        f32 dx = cosf(rad) * discRadius;
+        f32 dz = sinf(rad) * discRadius;
+        verts.push_back({dx, discY, dz,  10.5f, 0.0f,  0.0f, 1.0f, 0.0f});
+
+        i32 next = (i + 1) % discSegments;
+        indices.push_back(discCenterIdx);
+        indices.push_back(discRingBase + i);
+        indices.push_back(discRingBase + next);
+    }
+
+    // --- DAISY PETALS (White, U = 11.5) ---
+    const i32 petalCount = 14;
+    const f32 petalLength = 0.18f;
+    const f32 petalWidth = 0.035f;
+
+    for (i32 i = 0; i < petalCount; i++) {
+        f32 angle = (f32)i * (2.0f * PI / (f32)petalCount);
+        f32 ca = cosf(angle);
+        f32 sa = sinf(angle);
+
+        // Petal base near disc edge
+        f32 bx = ca * (discRadius * 0.8f);
+        f32 bz = sa * (discRadius * 0.8f);
+
+        // Tangent vector for width expansion
+        f32 tx = -sa * (petalWidth * 0.5f);
+        f32 tz =  ca * (petalWidth * 0.5f);
+
+        // Petal tip curving slightly upwards
+        f32 tipX = ca * (discRadius + petalLength);
+        f32 tipZ = sa * (discRadius + petalLength);
+        f32 tipY = discY + 0.03f;
+
+        i32 pBase = (i32)verts.size();
+        // Base Left / Right
+        verts.push_back({bx - tx, discY, bz - tz,  11.5f, 0.0f,  0.0f, 1.0f, 0.0f}); // 0
+        verts.push_back({bx + tx, discY, bz + tz,  11.5f, 0.0f,  0.0f, 1.0f, 0.0f}); // 1
+        // Mid Left / Right
+        f32 mx = (bx + tipX) * 0.5f;
+        f32 mz = (bz + tipZ) * 0.5f;
+        verts.push_back({mx - tx * 1.2f, discY + 0.015f, mz - tz * 1.2f,  11.5f, 0.5f,  0.0f, 1.0f, 0.0f}); // 2
+        verts.push_back({mx + tx * 1.2f, discY + 0.015f, mz + tz * 1.2f,  11.5f, 0.5f,  0.0f, 1.0f, 0.0f}); // 3
+        // Tip
+        verts.push_back({tipX, tipY, tipZ,  11.5f, 1.0f,  0.0f, 1.0f, 0.0f}); // 4
+
+        // Triangles
+        indices.push_back(pBase + 0); indices.push_back(pBase + 3); indices.push_back(pBase + 2);
+        indices.push_back(pBase + 0); indices.push_back(pBase + 1); indices.push_back(pBase + 3);
+        indices.push_back(pBase + 2); indices.push_back(pBase + 3); indices.push_back(pBase + 4);
+    }
+
+    CreateFinalMeshData(mesh, verts, indices);
+}
+
+void VegetationGenerator::GenerateTulip(Mesh& mesh, const GrassGenConfig& config) {
+    std::vector<GrassVertex> verts;
+    std::vector<i32> indices;
+
+    f32 stemHeight = config.height;
+    BuildStemAndLeaves(verts, indices, stemHeight, 0.025f);
+
+    // --- ACTUAL TULIP CUP PETALS (U = 10.5) ---
+    // 6 Petals total (3 inner layer, 3 outer layer at 60 degrees)
+    const i32 petalCount = 6;
+    const f32 petalHeight = 0.225f;
+
+    for (i32 i = 0; i < petalCount; i++) {
+        f32 baseAngle = (f32)i * (2.0f * PI / (f32)petalCount);
+        bool isOuter = (i % 2 == 0);
+
+        f32 radiusOffset = isOuter ? 0.01f : 0.0f;
+        f32 ca = cosf(baseAngle);
+        f32 sa = sinf(baseAngle);
+
+        f32 halfW = 0.06f;
+        f32 tx = -sa * halfW;
+        f32 tz =  ca * halfW;
+
+        i32 pBase = (i32)verts.size();
+
+        // Level 0: Cup Base
+        f32 y0 = stemHeight;
+        f32 r0 = 0.02f + radiusOffset;
+        verts.push_back({ca * r0 - tx * 0.4f, y0, sa * r0 - tz * 0.4f,  10.5f, 0.0f,  0.0f, 1.0f, 0.0f});
+        verts.push_back({ca * r0 + tx * 0.4f, y0, sa * r0 + tz * 0.4f,  10.5f, 0.0f,  0.0f, 1.0f, 0.0f});
+
+        // Level 1: Belly (Bulging outward)
+        f32 y1 = stemHeight + petalHeight * 0.45f;
+        f32 r1 = 0.11f + radiusOffset;
+        verts.push_back({ca * r1 - tx * 1.1f, y1, sa * r1 - tz * 1.1f,  10.5f, 0.45f, 0.0f, 1.0f, 0.0f});
+        verts.push_back({ca * r1 + tx * 1.1f, y1, sa * r1 + tz * 1.1f,  10.5f, 0.45f, 0.0f, 1.0f, 0.0f});
+
+        // Level 2: Rim (Tapering slightly inward)
+        f32 y2 = stemHeight + petalHeight * 0.85f;
+        f32 r2 = 0.08f + radiusOffset;
+        verts.push_back({ca * r2 - tx, y2, sa * r2 - tz,  10.5f, 0.85f, 0.0f, 1.0f, 0.0f});
+        verts.push_back({ca * r2 + tx, y2, sa * r2 + tz,  10.5f, 0.85f, 0.0f, 1.0f, 0.0f});
+
+        // Level 3: Tip Point
+        f32 y3 = stemHeight + petalHeight;
+        f32 r3 = 0.05f + radiusOffset;
+        verts.push_back({ca * r3, y3, sa * r3,  10.5f, 1.0f,  0.0f, 1.0f, 0.0f});
+
+        // Quads and Tip Triangles
+        indices.push_back(pBase + 0); indices.push_back(pBase + 3); indices.push_back(pBase + 2);
+        indices.push_back(pBase + 0); indices.push_back(pBase + 1); indices.push_back(pBase + 3);
+
+        indices.push_back(pBase + 2); indices.push_back(pBase + 5); indices.push_back(pBase + 4);
+        indices.push_back(pBase + 2); indices.push_back(pBase + 3); indices.push_back(pBase + 5);
+
+        indices.push_back(pBase + 4); indices.push_back(pBase + 5); indices.push_back(pBase + 6);
+    }
+    CreateFinalMeshData(mesh, verts, indices);
+}
+
+void VegetationGenerator::GenerateRose(Mesh& mesh, const GrassGenConfig& config) {
+    std::vector<GrassVertex> verts;
+    std::vector<i32> indices;
+
+    const f32 stemHeight = config.height;
+    BuildStemAndLeaves(verts, indices, stemHeight, 0.025f);
+
+    // ROSE BLOOM (U = 10.5)
+    // 3 Layers - Inner Core (tight), Middle Layer, Outer Layer (outwards bending)
+    struct RoseLayer {
+        i32 count;
+        f32 radius;
+        f32 height;
+        f32 width;
+        f32 flareOut;
+    };
+
+    RoseLayer layers[3] = {
+        { 3, 0.03f, 0.20f, 0.05f, -0.01f }, // Inner Tight Core
+        { 4, 0.06f, 0.18f, 0.08f,  0.03f }, // Mid Curved Layer
+        { 5, 0.09f, 0.15f, 0.11f,  0.07f }  // Outer Flared Layer
+    };
+    f32 angleOffset = 0.0f;
+
+    for (i32 l = 0; l < 3; l++)
+    {
+        RoseLayer& layer = layers[l];
+        for (i32 i = 0; i < layer.count; i++)
+        {
+            f32 angle = angleOffset + (f32)i * (2.0f * PI / (f32)layer.count);
+            f32 ca = cosf(angle);
+            f32 sa = sinf(angle);
+
+            f32 halfW = layer.width * 0.5f;
+            f32 tx = -sa * halfW;
+            f32 tz =  ca * halfW;
+
+            i32 pBase = (i32)verts.size();
+
+            // Petal Base
+            f32 y0 = stemHeight;
+            f32 r0 = layer.radius * 0.4f;
+            verts.push_back({ca * r0 - tx * 0.5f, y0, sa * r0 - tz * 0.5f,  10.5f, 0.0f,  0.0f, 1.0f, 0.0f}); // 0
+            verts.push_back({ca * r0 + tx * 0.5f, y0, sa * r0 + tz * 0.5f,  10.5f, 0.0f,  0.0f, 1.0f, 0.0f}); // 1
+
+            // Petal Mid
+            f32 y1 = stemHeight + layer.height * 0.5f;
+            f32 r1 = layer.radius;
+            verts.push_back({ca * r1 - tx, y1, sa * r1 - tz,  10.5f, 0.5f,  0.0f, 1.0f, 0.0f}); // 2
+            verts.push_back({ca * r1 + tx, y1, sa * r1 + tz,  10.5f, 0.5f,  0.0f, 1.0f, 0.0f}); // 3
+
+            // Petal Tip (Flaring outward depending on layer)
+            f32 y2 = stemHeight + layer.height;
+            f32 r2 = layer.radius + layer.flareOut;
+            verts.push_back({ca * r2 - tx * 0.8f, y2, sa * r2 - tz * 0.8f,  10.5f, 1.0f,  0.0f, 1.0f, 0.0f}); // 4
+            verts.push_back({ca * r2 + tx * 0.8f, y2, sa * r2 + tz * 0.8f,  10.5f, 1.0f,  0.0f, 1.0f, 0.0f}); // 5
+
+            // Triangles
+            indices.push_back(pBase + 0); indices.push_back(pBase + 3); indices.push_back(pBase + 2);
+            indices.push_back(pBase + 0); indices.push_back(pBase + 1); indices.push_back(pBase + 3);
+            indices.push_back(pBase + 2); indices.push_back(pBase + 5); indices.push_back(pBase + 4);
+            indices.push_back(pBase + 2); indices.push_back(pBase + 3); indices.push_back(pBase + 5);
+
+            // Shift spiral angle for the next layer
+            angleOffset += 0.5f;
+        }
+    }
+    CreateFinalMeshData(mesh, verts, indices);
+}
+
 
 
 void VegetationGenerator::GenerateProceduralFlower(Mesh& mesh, const GrassGenConfig& config) {
@@ -277,9 +524,9 @@ void VegetationGenerator::GenerateProceduralFlower(Mesh& mesh, const GrassGenCon
         f32 halfWidth = currentWidth * 0.5f;
         f32 zCurve = (v * v) * stemTilt;
         i32 curLeft = (i32)verts.size();
-        verts.push_back({-halfWidth, h, zCurve,   0.0f, v,    0.0f, 1.0f, 0.0f});
+        verts.push_back({-halfWidth, h, zCurve, 0.0f, v, 0.0f, 1.0f, 0.0f});
         i32 curRight = (i32)verts.size();
-        verts.push_back({halfWidth, h, zCurve,   1.0f, v,    0.0f, 1.0f, 0.0f});
+        verts.push_back({halfWidth, h, zCurve, 1.0f, v, 0.0f, 1.0f, 0.0f});
         if (s > 0) {
             indices.push_back(prevLeft); indices.push_back(prevRight); indices.push_back(curLeft);
             indices.push_back(prevRight); indices.push_back(curRight); indices.push_back(curLeft);
@@ -289,7 +536,7 @@ void VegetationGenerator::GenerateProceduralFlower(Mesh& mesh, const GrassGenCon
     f32 tipY = config.height;
     f32 tipZ = stemTilt;
     i32 stemTipIdx = (i32)verts.size();
-    verts.push_back({0.0f, tipY, tipZ,   0.5f, 1.0f,    0.0f, 1.0f, 0.0f});
+    verts.push_back({0.0f, tipY, tipZ, 0.5f, 1.0f, 0.0f, 1.0f, 0.0f});
     indices.push_back(prevLeft); indices.push_back(prevRight); indices.push_back(stemTipIdx);
 
     i32 traceSteps = 64;
@@ -307,7 +554,7 @@ void VegetationGenerator::GenerateProceduralFlower(Mesh& mesh, const GrassGenCon
         f32 fy = tipY + bowlHeight;
         f32 u = 10.5f + fx / (flowerScale * 2.0f);
         f32 v = 0.5f + fz / (flowerScale * 2.0f);
-        verts.push_back({fx, fy, tipZ + fz,   u, v,    0.0f, 1.0f, 0.0f});
+        verts.push_back({fx, fy, tipZ + fz, u, v, 0.0f, 1.0f, 0.0f});
         if (i > 0) {
             indices.push_back(stemTipIdx);
             indices.push_back(flowerStartIdx + i);
@@ -315,16 +562,5 @@ void VegetationGenerator::GenerateProceduralFlower(Mesh& mesh, const GrassGenCon
         }
     }
 
-    mesh.vertexDataCount = (i32)verts.size() * 8;
-    mesh.indexCount = (i32)indices.size();
-    mesh.stride = 8;
-    mesh.vertexData = new f32[mesh.vertexDataCount];
-    memcpy(mesh.vertexData, verts.data(), mesh.vertexDataCount * sizeof(f32));
-    mesh.indexData = new i32[mesh.indexCount];
-    memcpy(mesh.indexData, indices.data(), mesh.indexCount * sizeof(i32));
-    mesh.startIndexVertex = 0;
-    mesh.startIndexUV = 3;
-    mesh.startIndexNormals = 5;
-    mesh.startIndexColor = -1;
-    mesh.startIndexTangent = -1;
+    CreateFinalMeshData(mesh, verts, indices);
 }

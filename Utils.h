@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include "vector4.h"
 
 #include "MyTypes.h"
 
@@ -18,3 +19,5 @@ f32 SmoothStep(f32 edge0, f32 edge1, f32 x);
 int TrueMod(int coord, int size);
 
 std::string wchar_to_string(const wchar_t* wide_c_str);
+
+vector4 HexStrToRGBA(std::string hex);

@@ -3,7 +3,6 @@
 #include <filesystem>
 #include "InputSystem.h"
 #include "Shader.h"
-#include "Texture.h"
 #include "GameTime.h"
 #include "Transform.h"
 #include "GameScene.h"
@@ -23,7 +22,6 @@
 #include "FileParser.h"
 #include "Scripts/ScriptTerrain.h"
 #include "Scripts/ScriptCameraControls.h"
-
 
 #define LOG(str) do {printf("%s\n", str);} while(false);
 #define LOG2(str1, str2) do {printf("%s1 %s2\n", str1, str2); } while(false);

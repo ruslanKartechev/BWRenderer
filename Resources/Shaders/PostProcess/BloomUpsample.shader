@@ -1,6 +1,6 @@
 #version 460 core
 
-#section Vertex
+///section Vertex
 layout(location = 0) in vec2 pos;
 layout(location = 1) in vec2 uv;
 out vec2 v_uv;
@@ -9,10 +9,10 @@ void main(){
     gl_Position = vec4(pos.x, pos.y, 0.0, 1.0);
     v_uv = uv;
 }
-#endsection
+///endsection
 
 
-#section Fragment
+///section Fragment
 out vec4 FragColor;
 in vec2 v_uv;
 
@@ -52,4 +52,4 @@ void main() {
 //    FragColor = vec4(u_FilterRadius,u_FilterRadius,u_FilterRadius, 1.0);
 
 }
-#endsection
+///endsection

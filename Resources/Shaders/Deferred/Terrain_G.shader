@@ -1,6 +1,6 @@
 #version 460 core
 
-#section Vertex
+///section Vertex
 layout (location = 0) in vec2 position;
 
 out vec4 vColor;
@@ -13,22 +13,21 @@ uniform mat4 MATRIX_MODEL;
 uniform mat4 MATRIX_VIEW;
 uniform mat4 MATRIX_PROJECTION;
 
-uniform vec4 _COLOR_TINT;
-uniform vec4 _SIZE;
-
-uniform vec2 _CAMERA_POSITION;
-uniform float _LOD_SCALE;
+uniform vec4 _ColorTint;
+uniform vec4 _TerrainSize;
+uniform vec2 _CameraPosition;
+uniform float _LODScale;
 uniform float _IS_SKIRT;
 
-const float HeightPower = 3.0;
+const float TERRAIN_HEIGHT_POWER = 3.0;
 
 float GetWorldPosHeight(vec2 worldPos){
-    vec2 uv = (worldPos.xy + _SIZE.xy * 0.5 + 0.5) / _SIZE.xy;
+    vec2 uv = (worldPos.xy + _TerrainSize.xy * 0.5 + 0.5) / _TerrainSize.xy;
     return texture(_HEIGHT_MAP, (uv)).r;
 }
 
 float SampleCoarseHeight(vec2 worldPos){
-    float cStep = _LOD_SCALE * 2.0; // next one is twice as big
+    float cStep = _LODScale * 2.0; // next one is twice as big
     vec2 origin = floor(worldPos / cStep) * cStep;
     vec2 t = (worldPos - origin) / cStep;
 
@@ -47,19 +46,21 @@ float SampleCoarseHeight(vec2 worldPos){
 }
 
 float CalculateHeight(float hRaw, float offset){
-    float h = pow(hRaw * _SIZE.z, HeightPower) - offset;
+    float h = pow(hRaw * _TerrainSize.z, TERRAIN_HEIGHT_POWER) - offset;
     return h;
 }
-
+float GetDownOffset(){
+    return pow(0.5 * _TerrainSize.z, TERRAIN_HEIGHT_POWER);
+}
 
 void main(){
-    vec2 halfSize = _SIZE.xy * 0.5;
-    float hScale = _SIZE.z;
-    float downOffset = pow(0.5 * hScale, HeightPower);
+    vec2 halfSize = _TerrainSize.xy * 0.5;
+    float hScale = _TerrainSize.z;
+    float downOffset = GetDownOffset();
     vec3 flatPos = (MATRIX_MODEL * vec4(position.x, 0.0, position.y, 1.0)).xyz;
-    vUV = (flatPos.xz + halfSize + 0.5f) / _SIZE.xy;
+    vUV = (flatPos.xz + halfSize + 0.5f) / _TerrainSize.xy;
 
-    vec2 d = abs(flatPos.xz - _CAMERA_POSITION) / _LOD_SCALE;
+    vec2 d = abs(flatPos.xz - _CameraPosition) / _LODScale;
     float dMax = max(d.x, d.y);
     float alpha = clamp((dMax - 24.0) / 6.0, 0.0, 1.0);
     float hRaw = texture(_HEIGHT_MAP, vUV).r;
@@ -69,19 +70,22 @@ void main(){
     if (_IS_SKIRT > 0.5) {
         float isBottom = mod(float(gl_VertexID), 2.0);
         float hCoarseFinal = CalculateHeight(hCoarsed, downOffset);
-        float epsilonDrop = 0.01 * _LOD_SCALE;
+        float epsilonDrop = 0.01 * _LODScale;
         h = mix(h, hCoarseFinal, isBottom);
     }
     vec4 localPos = vec4(position.x, h, position.y, 1.0);
     FragPos = (MATRIX_MODEL * localPos).xyz;
     gl_Position = (MATRIX_PROJECTION * MATRIX_VIEW * MATRIX_MODEL) * localPos;
-    vColor = vec4(_COLOR_TINT.xyz, 1.0);
+    vColor = vec4(_ColorTint.xyz, 1.0);
 }
-#endsection
+///endsection
 
 
 
-#section Fragment
+
+
+
+///section Fragment
 #define DEBUG_COLORS__
 
 layout(location = 0) out vec4 gAlbedoSmoothness;
@@ -104,19 +108,19 @@ uniform float _METALLIC;
 uniform float _SMOOTHNESS;
 uniform float _SSR_POWER;
 uniform vec4 _BASE_MAP_TO;
-uniform vec4 _SIZE;
+uniform vec4 _TerrainSize;
 
 const float textureScale = 0.1; // repeat every 5 units
-const float HeightPower = 3.0;
+const float TERRAIN_HEIGHT_POWER = 3.0;
 
 float GetTrueHeight(vec2 uv) {
     float hRaw = texture(_HEIGHT_MAP, fract(uv)).r;
-    return pow(hRaw * _SIZE.z, HeightPower);
+    return pow(hRaw * _TerrainSize.z, TERRAIN_HEIGHT_POWER);
 }
 
 void main(){
     vec2 uv = vUV;
-    vec2 texelSize = 1.0 / _SIZE.xy;
+    vec2 texelSize = 1.0 / _TerrainSize.xy;
     float hLeft  = GetTrueHeight(uv - vec2(texelSize.x, 0.0));
     float hRight = GetTrueHeight(uv + vec2(texelSize.x, 0.0));
     float hDown  = GetTrueHeight(uv - vec2(0.0, texelSize.y));
@@ -145,6 +149,6 @@ void main(){
         gAlbedoSmoothness = vec4(vColor.rgb, _SMOOTHNESS);
     #endif
 }
-#endsection
+///endsection
 
 

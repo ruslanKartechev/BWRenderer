@@ -16,7 +16,7 @@ uniform mat4 MATRIX_VIEW;
 uniform mat4 MATRIX_PROJECTION;
 
 uniform float GLOBAL_TIME;
-uniform vec4 _COLOR_TINT;
+uniform vec4 _ColorTint;
 uniform sampler2D _BASE_MAP;
 
 void main(){
@@ -25,7 +25,7 @@ void main(){
     mat3 normalMatrix = mat3(transpose(inverse(MATRIX_MODEL)));
     out_normal = normalize(normalMatrix * normal);
     v_uv = uv;
-    out_vertColor = vec4(_COLOR_TINT.xyz, 1);
+    out_vertColor = vec4(_ColorTint.xyz, 1);
 
     vec3 T = normalize(vec3(MATRIX_MODEL * vec4(tangent, 0.0)));
     vec3 N = normalize(vec3(MATRIX_MODEL * vec4(normal, 0.0)));

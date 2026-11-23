@@ -10,6 +10,8 @@
 #include "GameTime.h"
 #include <cstddef>
 
+#include "Utils.h"
+
 #define DRAW_DEBUG_TERRAIN_COLORS
 #define LOG_INIT_PROPERTIES
 
@@ -85,10 +87,10 @@ void GL_RenderPostProcessBufferToScreen(const PostProcessStack& stack,
 void GL_InitMaterialParametersDefault3D(Material& material, AssetManager& assets) {
     material.shaderName = Shader_DefaultDeferredG;
     const f32 shade = 0.96f;
-    material.SetVectorDefinition(ID_COLOR_TINT, {shade, shade, shade, 1.0});
+    material.SetVectorDefinition(ID_ColorTint, {shade, shade, shade, 1.0});
 
-    material.SetFloatDefinition(ID_SMOOTHNESS, .25f);
-    material.SetFloatDefinition(ID_METALLIC, .1f);
+    material.SetFloatDefinition(ID_Smoothness, .25f);
+    // material.SetFloatDefinition(ID_METALLIC, .1f);
     material.SetFloatDefinition(ID_SSR_POWER, 0.0f);
 
     material.SetTextureDefinition(ID_BASE_MAP, assets.defaultWhiteTexture, 0);
@@ -104,6 +106,20 @@ void GL_InitDefaultMaterials(AssetManager& assets) {
     {
         auto& material = assets.materials.GetNewObjectAndHandle(assets.materialDefault3d);
         GL_InitMaterialParametersDefault3D(material, assets);
+        GL_InitMaterialProperties(material, assets);
+    }
+    // UI Quad
+    {
+        auto& material = assets.materials.GetNewObjectAndHandle(assets.materialUIQuad);
+        material.shaderName = "UIQuad";
+        material.shaderHandle = assets.shaderUIQuad;
+        material.passTime = false;
+        material.passCameraPosition = false;
+        material.didInit = true;
+        vector4 vec {};
+        material.SetVectorDefinition("u_PositionSize", vec);
+        material.SetVectorDefinition("u_ScreenResolution", vec);
+        material.SetFloatDefinition("_GAMMA", 1);
         GL_InitMaterialProperties(material, assets);
     }
 }
@@ -662,6 +678,7 @@ void GL_BindMaterialTextures(const Material& material, AssetManager& assets, boo
     }
 }
 
+
 static void GL_UseMaterial(const Material& material,
                     AssetManager& assets,
                     Camera& camera,
@@ -678,10 +695,12 @@ static void GL_UseMaterial(const Material& material,
         glUniform4fv(vecPair.first, 1, (const f32*) vec);
     }
     if (material.passCameraPosition) {
-        shader.SetVec3(ID_CAMERA_POSITION, cameraTransform.position);
+        shader.SetVec3(ID_CameraPosition, cameraTransform.position);
     }
     if (material.passTime) {
-        shader.SetFloat(ID_UNIFORM_TIME, (f32)Time_GetTotal());
+        vec4 timeVec = {};
+        SET_VEC4(timeVec, (f32)Time_GetTotal(), (f32)Time_Dt(), 0, 0);
+        shader.SetVec4(ID_GlobalTime, timeVec);
     }
     i32 view_Location = glGetUniformLocation(shaderId, ID_UNIFORM_VIEW);
     i32 proj_Location = glGetUniformLocation(shaderId, ID_UNIFORM_PROJECTION);
@@ -690,6 +709,7 @@ static void GL_UseMaterial(const Material& material,
 
     GL_BindMaterialTextures(material, assets);
 }
+
 
 
 void GL_OpaquePass(GameScene& scene,
@@ -948,34 +968,38 @@ void GL_InitInstanceBuffer(InstanceBuffer& buffer) {
 }
 
 
-void GL_InitVegetationBuffer(VegetationBuffer& buffer, u32 maxCount, u32 empty) {
+void GL_InitVegetationBuffer(VegetationBuffer& buffer, u32 bufferMaxLengthInUnits) {
+
+    constexpr i32 GRASS_INST_STRUCT_SIZE = (sizeof(vec4) + sizeof(vec4)); // GPU based struct, only contains 2 vector4
+
+    // upload the combined mesh to the GPU
     GL_AllocateMeshOnGPU(buffer.combinedMesh.mesh, buffer.vao, buffer.vbo, buffer.ebo);
-    u32 typesCount = buffer.combinedMesh.indices.size();
-    // u32 c = buffer.combinedMesh.mesh.indexCount;
+    u32 typesCount = buffer.combinedMesh.subMeshes.size();
     glGenBuffers(1, &buffer.instancesSSBO);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer.instancesSSBO);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, maxCount * typesCount * (sizeof(vec4) + sizeof(vec4)), nullptr, GL_DYNAMIC_DRAW);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, bufferMaxLengthInUnits * typesCount * GRASS_INST_STRUCT_SIZE, nullptr, GL_DYNAMIC_DRAW);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer.instancesSSBO); // binding = 0
 
-    // DrawIndirectCommand defaultCmd = { 1, 0, 0, 0, 0 };
-    constexpr u32 CMD_COUNT = 2;
-    DrawIndirectCommand cmds[CMD_COUNT];
+    constexpr u32 MAX_CMD_COUNT = 8;
+    DrawIndirectCommand cmds[MAX_CMD_COUNT];
     // count
     // instanceCount
     // firstIndex
     // baseVertex
     // baseInstance
-    i32 meshesCount = buffer.combinedMesh.indices.size();
-    if (meshesCount > 0) {
-        cmds[0] = { buffer.combinedMesh.indices[0].indexCount, 0, 0, 0, 0 };
-    }
-    if (meshesCount > 1) {
-        cmds[1] = { buffer.combinedMesh.indices[1].indexCount, 0, buffer.combinedMesh.indices[1].indexStartIdx, 0, maxCount };
+    for (i32 i = 0; i < typesCount; i++) {
+        cmds[i] = {
+            buffer.combinedMesh.subMeshes[i].indexCount,     // count
+            0,     // instanceCount
+            buffer.combinedMesh.subMeshes[i].indexStartIdx,   // firstIndex
+            0,     // baseVertex
+            bufferMaxLengthInUnits * i  // baseInstance
+        };
     }
 
     glGenBuffers(1, &buffer.indirectCommandBuffer);
     glBindBuffer(GL_DRAW_INDIRECT_BUFFER, buffer.indirectCommandBuffer);
-    glBufferData(GL_DRAW_INDIRECT_BUFFER, sizeof(DrawIndirectCommand) * CMD_COUNT, &cmds, GL_DYNAMIC_DRAW);
+    glBufferData(GL_DRAW_INDIRECT_BUFFER, sizeof(DrawIndirectCommand) * typesCount, &cmds, GL_DYNAMIC_DRAW);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffer.indirectCommandBuffer); // binding = 1
     // clearing
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
@@ -1044,7 +1068,7 @@ void GL_VegetationPass(AssetManager& assets, Camera& camera, GameScene& scene) {
         if (buffer.active == false) {
             continue;
         }
-        u32 commandsCount = buffer.combinedMesh.indices.size();
+        u32 commandsCount = buffer.combinedMesh.subMeshes.size();
 
         Material& computeMaterial = assets.materials.GetItemRef(buffer.computeMaterial);
         Material& renderMaterial = assets.materials.GetItemRef(buffer.hMaterial);
@@ -1059,14 +1083,14 @@ void GL_VegetationPass(AssetManager& assets, Camera& camera, GameScene& scene) {
 #else
             + offsetof(DrawIndirectCommand, instanceCount);
 #endif
-            u32 counter = 0;
+            const u32 counter = 0;
             glBufferSubData(GL_SHADER_STORAGE_BUFFER, countByteOffset, sizeof(u32), &counter);
         }
-
+        // Activate the compute material to Use the Compute Shader + initialize its uniforms
         GL_UseMaterial(computeMaterial, assets, camera, camTransform);
 
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer.instancesSSBO);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffer.indirectCommandBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer.instancesSSBO); // rebind buffers to slot 0 (Must do this 'cause registry is global!)
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffer.indirectCommandBuffer); // rebind buffers to slot 1 (Must do this 'cause registry is global!)
         glDispatchCompute(buffer.dispatchSize[0], buffer.dispatchSize[1], buffer.dispatchSize[2]);
         glMemoryBarrier(GL_COMMAND_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
 
@@ -1074,9 +1098,7 @@ void GL_VegetationPass(AssetManager& assets, Camera& camera, GameScene& scene) {
 
         glBindVertexArray(buffer.vao);
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, buffer.indirectCommandBuffer);
-        // glDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, 0);
         glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, (void*)0, commandsCount, 0);
-
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
     }
     glEnable(GL_CULL_FACE);
@@ -1147,15 +1169,15 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
     glDisable(GL_BLEND);
     glBindFramebuffer(GL_FRAMEBUFFER, renderTarget.mainFB);
     GL_UseMaterial(material, assets, camera, camTransform);
-    shader.SetVec4("_SIZE", sizeScaleVec);
+    shader.SetVec4(ID_TerrainSize, sizeScaleVec);
 
     i32 model_Location = glGetUniformLocation(shaderId, ID_UNIFORM_MODEL);
     i32 view_Location = glGetUniformLocation(shaderId, ID_UNIFORM_VIEW);
     i32 proj_Location = glGetUniformLocation(shaderId, ID_UNIFORM_PROJECTION);
-    i32 color_Location = glGetUniformLocation(shaderId, ID_COLOR_TINT);
-    i32 scaleLoc = glGetUniformLocation(shaderId, "_LOD_SCALE");
+    i32 color_Location = glGetUniformLocation(shaderId, ID_ColorTint);
+    i32 scaleLoc = glGetUniformLocation(shaderId, "_LODScale");
     i32 skirtLoc = glGetUniformLocation(shaderId, "_IS_SKIRT");
-    i32 camPosLoc = glGetUniformLocation(shaderId, "_CAMERA_POSITION");
+    i32 camPosLoc = glGetUniformLocation(shaderId, ID_CameraPosition);
 
     f32 terrainY = transform.position[1];
     f32 camx = camTransform.position[0];

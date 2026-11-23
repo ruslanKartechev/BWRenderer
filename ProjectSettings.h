@@ -18,7 +18,7 @@ struct ProjectSettings {
     f32 Camera_Rotation_Speed;
     f32 BloomExposure = 1.2f;
     f32 BloomThreshold = 0.5f;
-    f32 GammaValue = 2.2;
+    f32 GammaValue = 2.2f;
 
     bool UseGammaCorrection;
     bool RenderShadows;

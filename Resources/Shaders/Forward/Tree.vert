@@ -13,7 +13,7 @@ out vec3 FragPos;
 //uniform mat4 MATRIX_MODEL;
 uniform mat4 MATRIX_VIEW;
 uniform mat4 MATRIX_PROJECTION;
-uniform vec4 _COLOR_TINT;
+uniform vec4 _ColorTint;
 uniform sampler2D _BASE_MAP;
 
 void main(){
@@ -22,6 +22,6 @@ void main(){
     mat3 normalMatrix = mat3(transpose(inverse(modelMatrix)));
     out_normal = normalize(normalMatrix * normal);
     v_uv = uv;
-    out_vertColor = vec4(_COLOR_TINT.xyz, 1);
+    out_vertColor = vec4(_ColorTint.xyz, 1);
 
 }

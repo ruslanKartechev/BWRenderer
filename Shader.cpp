@@ -265,7 +265,7 @@ static imax SkipToNextLine(const char* string, imax startIdx, imax stringLen) {
 
 
 // Parses custom .shader format into separate GLSL vertex and fragments shader
-// Will look for '#section Vertex' and '#section Fragment' sections inside the source 'fileContent'
+// Will look for '///section Vertex' and '///section Fragment' sections inside the source 'fileContent'
 int Shader::ParseShaderToGLSL(std::string& out_vert, std::string& out_frag, const std::string fileContent)
 {
     i32 returnCode = 0;
@@ -292,6 +292,48 @@ int Shader::ParseShaderToGLSL(std::string& out_vert, std::string& out_frag, cons
     for(imax i = 0; i < len; i++)
     {
         switch (fileContent[i]) {
+            case '/':
+                if (CheckWord(strPtr, i, len, std::string("///"))) {
+                    i += 3;
+                    // start of the ///section
+                    if (CheckWord(strPtr, i, len, wordSection)) {
+                        imax nwStart = i + wordSection.length();
+                        while (nwStart < len && strPtr[nwStart] == ' ') { // skipping spaces
+                            nwStart++;
+                        }
+                        // Vertex shader part
+                        if (CheckWord(strPtr, nwStart, len, wordVertex)) {
+                            sectionMode = 1;
+                            foundVertex = true;
+                            i = SkipToNextLine(strPtr, i, len);
+                            indexStartVertex = i;
+                        // Fragment shader part
+                        } else if (CheckWord(strPtr, nwStart, len, wordFragment)) {
+                            sectionMode = 2;
+                            foundFragment = true;
+                            i = SkipToNextLine(strPtr, i, len);
+                            indexStartFragment = i;
+                        }
+                        else {
+                            printf("[Shader.cpp] FAILED TO PARSE ///SECTION TYPE\n\r");
+                            return COMPILE_CODE_ERROR;
+                        }
+                        i = SkipToNextLine(strPtr, i, len);
+                    }
+                    // ///endSection
+                    else if (CheckWord(strPtr, i, len, wordEndSection)) {
+                        switch (sectionMode) {
+                            case 1:
+                               indexEndVertex = i - 1;
+                                break;
+                            case 2:
+                                indexEndFragment = i - 1;
+                                break;
+                        }
+
+                    }
+                }
+                break;
             case '#':
                 // shader version
                 if (CheckWord(strPtr, i+1, len, wordVersion)) {
@@ -304,40 +346,6 @@ int Shader::ParseShaderToGLSL(std::string& out_vert, std::string& out_frag, cons
                     out_vert = std::string("#version ") + std::to_string(version) + " core\n";
                     out_frag = std::string("#version ") + std::to_string(version) + " core\n";
                     i = SkipToNextLine(strPtr, i, len)-1;
-                }
-                // start of the #section
-                else if (CheckWord(strPtr, i+1, len, wordSection)) {
-                    imax nwStart = i + 1 + wordSection.length();
-                    while (nwStart < len && strPtr[nwStart] == ' ') {
-                        nwStart++;
-                    }
-
-                    if (CheckWord(strPtr, nwStart, len, wordVertex)) {
-                        sectionMode = 1;
-                        foundVertex = true;
-                        i = SkipToNextLine(strPtr, i, len);
-                        indexStartVertex = i;
-
-                    } else if (CheckWord(strPtr, nwStart, len, wordFragment)) {
-                        sectionMode = 2;
-                        foundFragment = true;
-                        i = SkipToNextLine(strPtr, i, len);
-                        indexStartFragment = i;
-                    }
-                    else {
-                        printf("ERROR FAILED PARSE SECTION TYPE\n");
-                        return COMPILE_CODE_ERROR;
-                    }
-                    i = SkipToNextLine(strPtr, i, len);
-                }
-                // endSection
-                else if (CheckWord(strPtr, i + 1, len, wordEndSection)) {
-                    if (sectionMode == 1) {
-                        indexEndVertex = i - 1;
-                    }
-                    else if (sectionMode == 2) {
-                        indexEndFragment = i - 1;
-                    }
                 }
                 break;
         }
@@ -353,6 +361,8 @@ int Shader::ParseShaderToGLSL(std::string& out_vert, std::string& out_frag, cons
     out_frag.insert(out_frag.size(), fileContent, indexStartFragment, indexEndFragment - indexStartFragment);
     return returnCode;
 }
+
+
 
 i32 Shader::CompileComputeGLSL(u32& newId, const std::string& mainCode) {
     const char* strMain = mainCode.c_str();
@@ -494,7 +504,7 @@ void Shader::SetVec4(const std::string& name, const vec4 v) const {
         glUniform4fv(loc, 1, (const float*)v);
     }
     else {
-        std::cerr << "[Shader] Failed set vec4: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
+        // std::cerr << "[Shader] Failed set vec4: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
     }
 }
 

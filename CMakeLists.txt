@@ -1,10 +1,9 @@
-cmake_minimum_required(VERSION 4.2)
+cmake_minimum_required(VERSION 3.20)
 project(RenderGL C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 
 add_library(assimp SHARED IMPORTED)
-
 set_target_properties(assimp PROPERTIES IMPORTED_LOCATION_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/assimp/release/assimp-vc143-mt.dll")
 set_target_properties(assimp PROPERTIES IMPORTED_LOCATION_DEBUG "${CMAKE_CURRENT_SOURCE_DIR}/assimp/debug/assimp-vc143-mt.dll")
 set_target_properties(assimp PROPERTIES IMPORTED_IMPLIB_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/assimp/release/assimp-vc143-mt.lib")
@@ -99,7 +98,15 @@ add_executable( RenderGL  WIN32  main.cpp
 
 
 
-target_link_libraries(RenderGL glad opengl32 cglm stb_lib gdi32 winmm assimp imgui_lib)
+target_link_libraries(RenderGL
+        glad
+        opengl32
+        cglm
+        stb_lib
+        gdi32
+        winmm
+        assimp
+        imgui_lib)
 
 if (WIN32)
     add_custom_command(

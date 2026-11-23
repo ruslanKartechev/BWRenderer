@@ -65,7 +65,7 @@ void GL_SkyboxPass(GameScene& scene, AssetManager& assets, u32 frameBuffer);
 void GL_AllocateGraphicsTerrain(Terrain& terrain);
 
 void GL_InitInstanceBuffer(InstanceBuffer& buffer);
-void GL_InitVegetationBuffer(VegetationBuffer& buffer, u32 maxCount, u32 indexCount);
+void GL_InitVegetationBuffer(VegetationBuffer& buffer, u32 bufferMaxLengthInUnits);
 
 void GL_UpdateFloatProperty(Shader& shader, const char* name, const f32 value);
 void GL_UpdateVector3Property(Shader& shader, const char* name, const vec3 value);

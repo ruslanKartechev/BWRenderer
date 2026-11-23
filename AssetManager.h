@@ -34,11 +34,10 @@ public:
     ShaderHandle shaderBlur;
     ShaderHandle shaderColorCorrection;
     
-
     // Default Materials
     MaterialHandle materialDebug;
+    MaterialHandle materialUIQuad;
     MaterialHandle materialDefault3d;
-    MaterialHandle materialDefault2d;
 
 
     // Default meshes
