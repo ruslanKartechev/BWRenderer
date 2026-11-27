@@ -249,6 +249,62 @@ bool FileParser::ParseShaderCompileList(const std::string& content, std::vector<
 }
 
 
+#ifdef Game_TerrainConfig
+
+bool FileParser::ParseTerrainConfig(const std::string& content, TerrainConfig& outConfig) {
+    if (content.length() == 0) {
+        return false;
+    }
+    try {
+        toml::table table = toml::parse(content);
+        outConfig.LODS = table["LODS"].value_or<int>(3);
+
+        outConfig.peakLevel = table["peakLevel"].value_or<float>(1.0f);
+        outConfig.elevatedLevel = table["elevatedLevel"].value_or<float>(1.0f);
+        outConfig.waterLevel = table["waterLevel"].value_or<float>(1.0f);
+
+        outConfig.octaves = table["octaves"].value_or<int>(4);
+        outConfig.persistence = table["persistence"].value_or<float>(1.0f);
+        outConfig.seed = table["seed"].value_or<int>(1);
+        outConfig.erosionFactor = table["erosionFactor"].value_or<float>(1.0f);
+        outConfig.rockSteepness = table["rockSteepness"].value_or<float>(1.0f);
+
+        outConfig.temperatureCold = table["temperatureCold"].value_or<float>(1.0f);
+        outConfig.temperatureNormal = table["temperatureNormal"].value_or<float>(1.0f);
+        outConfig.temperatureHot = table["temperatureHot"].value_or<float>(1.0f);
+
+        outConfig.moistureDry = table["moistureDry"].value_or<float>(1.0f);
+        outConfig.moistureNormal = table["moistureNormal"].value_or<float>(1.0f);
+        outConfig.moistureWet = table["moistureWet"].value_or<float>(1.0f);
+
+        const char* tempMapName = "TemperatureMap";
+        const char* moistMapName = "MoistureMap";
+
+        if (table.contains(tempMapName)) {
+            outConfig.temperatureMapOctaves = table[tempMapName]["temperatureMapOctaves"].value_or<int>(4);
+            outConfig.temperatureMapPersistence = table[tempMapName]["temperatureMapPersistence"].value_or<float>(1.0f);
+            outConfig.temperatureMapSeed = table[tempMapName]["temperatureMapSeed"].value_or<float>(1.0f);
+            // auto vv = ReadVectorFromToml(table, "temperatureOffset");
+            // SET_VEC2(outConfig.temperatureOffset, vv.x, vv.y);
+        }
+        if (table.contains(moistMapName)) {
+            outConfig.moistureMapOctaves = table[moistMapName]["moistureMapOctaves"].value_or<int>(4);
+            outConfig.moistureMapPersistence = table[moistMapName]["moistureMapPersistence"].value_or<float>(1.0f);
+            outConfig.moistureMapSeed = table[moistMapName]["moistureMapSeed"].value_or<float>(1.0f);
+            // auto vv = ReadVectorFromToml(table, "moistureOffset");
+            // SET_VEC2(outConfig.moistureOffset, vv.x, vv.y);
+        }
+
+    }
+    catch (const toml::parse_error& err)
+    {
+        std::cerr << err << std::endl;
+        return false;
+    }
+    return true;
+}
+#endif
+
 
 
 

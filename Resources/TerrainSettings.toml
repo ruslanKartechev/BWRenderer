@@ -1,0 +1,26 @@
+
+ LODS = 3
+ peakLevel = 60
+ elevatedLevel = 30
+ waterLevel = 3
+ octaves = 8
+ persistence = 0.5
+ seed = 1
+ erosionFactor = 1.25
+ rockSteepness = 0.15
+ temperatureCold = 0.22
+ temperatureNormal = 0.65
+ temperatureHot = 1.0
+ moistureDry = 0.22
+ moistureNormal = 0.65
+ moistureWet = 1.0
+
+[TemperatureMap]
+temperatureMapOctaves = 4
+temperatureMapPersistence = 0.45
+temperatureMapSeed = 3
+
+[MoistureMap]
+moistureMapOctaves = 4
+moistureMapPersistence = 0.45
+moistureMapSeed = 5

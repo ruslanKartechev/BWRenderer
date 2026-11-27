@@ -1627,7 +1627,7 @@ void GL_PostProcessPass(const RenderTarget& target,
 
 
 //region UI pass
-void GL_UIPass(RenderTarget& target, GameScene& scene, AssetManager& assets, MyGui* gui) {
+void GL_UIPass(RenderTarget& target, GameScene& scene, AssetManager& assets, EditorGUI* gui) {
     constexpr i32 quadIndexCount = 6;
     auto& camTransform = scene.GetCameraTransform();
     imax count = scene.activeUIHandles.size();

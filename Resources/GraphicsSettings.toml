@@ -4,7 +4,7 @@ GammaValue = 2.2
 DEBUG_NORMALS = false
 ShadowsOn = true
 SkyboxOn = true
-ForceSceneColorOverride = false
+ForceSceneColorOverride = true
 
 Ambient_Light_Brightness = 0.04
 Ambient_Light_Color = [255, 255, 255]

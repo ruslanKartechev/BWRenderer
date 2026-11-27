@@ -79,7 +79,7 @@ struct GrassVertex {
 };
 
 // Not In Use
-void VegetationGenerator::GenerateGrassBlade(Mesh& outMesh, GrassGenConfig& config)
+void VegetationGenerator::GenerateGrassBlade(Mesh& outMesh, GrassGenerationArgs& config)
 {
     constexpr i32 MIN_STEPS = 3;
     config.stepsCount = std::clamp(config.stepsCount, MIN_STEPS, 1024 * 1024);
@@ -155,7 +155,7 @@ void VegetationGenerator::GenerateGrassBlade(Mesh& outMesh, GrassGenConfig& conf
 
 
 
-void VegetationGenerator::GenerateGrassTufts(Mesh& mesh, const GrassGenConfig& config) {
+void VegetationGenerator::GenerateGrassTufts(Mesh& mesh, const GrassGenerationArgs& config) {
     std::vector<GrassVertex> verts {};
     std::vector<i32> indices;
 
@@ -308,7 +308,7 @@ static void CreateFinalMeshData(Mesh& mesh, const std::vector<GrassVertex>& vert
 }
 
 
-void VegetationGenerator::GenerateDaisy(Mesh& mesh, const GrassGenConfig& config) {
+void VegetationGenerator::GenerateDaisy(Mesh& mesh, const GrassGenerationArgs& config) {
     std::vector<GrassVertex> verts;
     std::vector<i32> indices;
 
@@ -379,7 +379,7 @@ void VegetationGenerator::GenerateDaisy(Mesh& mesh, const GrassGenConfig& config
     CreateFinalMeshData(mesh, verts, indices);
 }
 
-void VegetationGenerator::GenerateTulip(Mesh& mesh, const GrassGenConfig& config) {
+void VegetationGenerator::GenerateTulip(Mesh& mesh, const GrassGenerationArgs& config) {
     std::vector<GrassVertex> verts;
     std::vector<i32> indices;
 
@@ -440,7 +440,7 @@ void VegetationGenerator::GenerateTulip(Mesh& mesh, const GrassGenConfig& config
     CreateFinalMeshData(mesh, verts, indices);
 }
 
-void VegetationGenerator::GenerateRose(Mesh& mesh, const GrassGenConfig& config) {
+void VegetationGenerator::GenerateRose(Mesh& mesh, const GrassGenerationArgs& config) {
     std::vector<GrassVertex> verts;
     std::vector<i32> indices;
 
@@ -512,7 +512,7 @@ void VegetationGenerator::GenerateRose(Mesh& mesh, const GrassGenConfig& config)
 
 
 
-void VegetationGenerator::GenerateProceduralFlower(Mesh& mesh, const GrassGenConfig& config) {
+void VegetationGenerator::GenerateProceduralFlower(Mesh& mesh, const GrassGenerationArgs& config) {
     std::vector<GrassVertex> verts;
     std::vector<i32> indices;
     f32 stemTilt = 0.2f;

@@ -74,7 +74,7 @@ void Engine::InitEngine(std::shared_ptr<ProgramWindow> window) {
     {
         std::lock_guard lock(_mutex);
         std::cout << "[Engine][Init] Initializing GUI" << std::endl;
-        gui.InitForWindow(mainWin);
+        gui.InitForSystemWindow(mainWin);
     }
     {
         std::cout << "[Engine][Init] Loading  Default Assets" << std::endl;
@@ -145,16 +145,6 @@ bool Engine::ReloadProjectSettings() {
 }
 
 
-bool Engine::ReloadShader(std::string shaderName) {
-    auto shaderHandle = assetManager.FindShaderByName(shaderName.c_str());
-    if (shaderHandle.IsEmpty()) {
-        return false;
-    }
-    auto& shader = assetManager.GetShader(shaderHandle);
-    i32 code = shader.Recompile();
-    return code == 0;
-}
-
 bool Engine::ReloadGraphicsSettings() {
     std::string content;
     FileParser::ReadFileContent(AssetManager::GetGlobalPath("GraphicsSettings.toml"), content);
@@ -169,6 +159,26 @@ bool Engine::ReloadGraphicsSettings() {
 }
 
 
+bool Engine::ReloadShader(std::string shaderName) {
+    auto shaderHandle = assetManager.FindShaderByName(shaderName.c_str());
+    if (shaderHandle.IsEmpty()) {
+        return false;
+    }
+    auto& shader = assetManager.GetShader(shaderHandle);
+    i32 code = shader.Recompile();
+    return code == 0;
+}
+
+
+void Engine::SaveProjectSettings() const {
+    std::cout << "SaveProjectSettings" << std::endl;
+
+}
+
+void Engine::SaveGraphicsSettings() const{
+    std::cout << "SaveGraphicsSettings" << std::endl;
+
+}
 
 
 void Engine::ReassignShaderHandles() {

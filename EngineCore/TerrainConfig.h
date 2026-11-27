@@ -1,4 +1,5 @@
 #pragma once
+#define Game_TerrainConfig
 #include "MyTypes.h"
 
 struct TerrainConfig {
@@ -19,9 +20,17 @@ struct TerrainConfig {
     i32 octaves = 8;
     f32 persistence = 0.5f;
     i32 seed = 1;
-    f32 heightScale;
     f32 erosionFactor = 1.25f;
     f32 rockSteepness = 0.15f;
+    f32 heightScale; // hardcoded in constants
+
+    f32 temperatureCold = 0.22f;
+    f32 temperatureNormal = 0.65f;
+    f32 temperatureHot = 1.0f;
+
+    f32 moistureDry = 0.22f;
+    f32 moistureNormal = 0.65f;
+    f32 moistureWet = 1.0f;
 
     // Procedural Temperature Map
     i32 temperatureMapOctaves = 4;
@@ -34,13 +43,7 @@ struct TerrainConfig {
     i32 moistureMapSeed = 5;
     vec2 moistureOffset = {-4500, 4500};
 
-    f32 temperatureCold = 0.22f;
-    f32 temperatureNormal = .65f;
-    f32 temperatureHot = 1.0f;
 
-    f32 moistureDry = 0.22f;
-    f32 moistureNormal = .65f;
-    f32 moistureWet = 1.0f;
 
 
 };

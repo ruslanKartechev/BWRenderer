@@ -275,7 +275,7 @@ static void UpdateGrassPlacement(GameScene& scene, AssetManager& assets) {
 static void GenerateFlowersCombinedMesh(CombinedMesh& uberMesh) {
     // Grass
     {
-        GrassGenConfig config{};
+        GrassGenerationArgs config{};
         config.height = GRASS_BASE_HEIGHT;
         config.width = 0.016f;
         config.widthBase = 0.028f;
@@ -287,7 +287,7 @@ static void GenerateFlowersCombinedMesh(CombinedMesh& uberMesh) {
     }
     // Flower 1
     {
-        GrassGenConfig config{};
+        GrassGenerationArgs config{};
         Mesh mesh {};
         config.height = FLOWER_HEIGHT;
         VegetationGenerator::GenerateTulip(mesh, config);
@@ -295,7 +295,7 @@ static void GenerateFlowersCombinedMesh(CombinedMesh& uberMesh) {
     }
     // Flower 2
     {
-        GrassGenConfig config{};
+        GrassGenerationArgs config{};
         config.height = FLOWER_HEIGHT;
         Mesh mesh {};
         VegetationGenerator::GenerateRose(mesh, config);
@@ -303,7 +303,7 @@ static void GenerateFlowersCombinedMesh(CombinedMesh& uberMesh) {
     }
     // Flower 3
     {
-        GrassGenConfig config{};
+        GrassGenerationArgs config{};
         config.height = FLOWER_HEIGHT;
         Mesh mesh {};
         VegetationGenerator::GenerateDaisy(mesh, config);

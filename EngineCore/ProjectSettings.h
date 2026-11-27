@@ -30,7 +30,6 @@ struct GraphicsSettings {
 
     f32 GammaValue = 2.2f;
     bool GammaCorrectionOn;
-
     bool ShadowsOn;
     bool SkyboxOn;
 

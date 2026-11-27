@@ -131,20 +131,7 @@ void ScriptCameraControls::Update(f32 deltaTime) {
     ControlSettings();
 }
 
-void ScriptCameraControls::PhysicsUpdate(f32 deltaTime) {
-}
+void ScriptCameraControls::PhysicsUpdate(f32 deltaTime) {}
 
 
-void ScriptCameraControls::GUIUpdate(f32 deltaTime) {
-    auto& engine = *Engine::Self();
-    Transform& cameraTransform = engine.scene.transforms.GetItemRef(engine.scene.camera.transformHandle);
-
-    ImGui::Begin("Camera Controls");
-    ImGui::SliderFloat("Move Speed", &engine.projectSettings.EditorCamera_Move_Speed, 1.0f, 100.0f);
-    ImGui::SliderFloat("Rot. Speed", &engine.projectSettings.EditorCamera_Rotation_Speed, 1.0f, 50.0f);
-
-    std::string posStr = std::format("Position: {0:.2},{1:.2},{2:.2}", cameraTransform.position[0], cameraTransform.position[1], cameraTransform.position[2]);
-    ImGui::LabelText("##", posStr.c_str());
-
-    ImGui::End();
-}
+void ScriptCameraControls::GUIUpdate(f32 deltaTime) {}

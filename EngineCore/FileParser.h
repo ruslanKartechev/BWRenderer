@@ -9,6 +9,7 @@
 #include "MyTypes.h"
 #include "Material.h"
 #include "toml.hpp"
+#include "TerrainConfig.h"
 
 using ParseValue = std::variant<bool, int, float, std::vector<float>, std::string>;
 
@@ -48,6 +49,9 @@ public:
 
     static bool ParseShaderCompileList(const std::string& content, std::vector<FileEntry>& outList);
 
+#ifdef Game_TerrainConfig
+    static bool ParseTerrainConfig(const std::string& content, TerrainConfig& outConfig);
+#endif
 
     static vector4Int ReadVectorIntFromToml(toml::table& table, const char* name);
     static vector4 ReadVectorFromToml(toml::table& table, const char* name);

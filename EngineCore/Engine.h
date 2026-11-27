@@ -4,7 +4,7 @@
 #include "AssetManager.h"
 #include "ProjectSettings.h"
 #include "FileWatcher.h"
-#include "myGui.h"
+#include "EditorGUI.h"
 #include "Script.h"
 
 class Engine {
@@ -30,10 +30,9 @@ public :
     ProjectSettings projectSettings = {};
     GraphicsSettings graphicsSettings = {};
 
-    MyGui gui = {};
+    EditorGUI gui = {};
     std::vector<Script> scripts = {};
 //endregion
-
 
 
 // region Singleton
@@ -43,9 +42,15 @@ public :
 
 // region Static
     static void FetchProjectPaths();
-
 //endregion
 
+    //region Settings
+    void LogProjectSettings(ProjectSettings& settings) const;
+    void LogGraphicsSettings(GraphicsSettings& settings) const;
+
+    void SaveProjectSettings() const;
+    void SaveGraphicsSettings() const;
+    //endregion
 
     void InitEngine(std::shared_ptr<ProgramWindow> window);
 
@@ -59,10 +64,8 @@ public :
 
     void KickStartMainLoop();
 
-//region Utils
-    void LogProjectSettings(ProjectSettings& settings) const;
-    void LogGraphicsSettings(GraphicsSettings& settings) const;
-//endregion
+
+
 
 private:
     static Engine* self;

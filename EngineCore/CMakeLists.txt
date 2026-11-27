@@ -54,8 +54,8 @@ add_library(EngineCore STATIC
         UIObject.h
         TerrainHeightData.h
         SplatMapData.h
-        myGui.cpp
-        myGui.h
+        EditorGUI.cpp
+        EditorGUI.h
         ProgramWindow.cpp
         ProgramWindow.h
         Script.h
@@ -77,6 +77,8 @@ add_library(EngineCore STATIC
         Scripts/ScriptTerrain.h
         Scripts/ScriptCameraControls.cpp
         Scripts/ScriptCameraControls.h
+        gameVegetationConfig.cpp
+        gameVegetationConfig.h
 )
 
 target_include_directories(EngineCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Scripts")
