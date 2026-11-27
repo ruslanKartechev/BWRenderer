@@ -1,0 +1,25 @@
+
+GammaCorrectionOn = true
+GammaValue = 2.2
+DEBUG_NORMALS = false
+ShadowsOn = true
+SkyboxOn = true
+ForceSceneColorOverride = false
+
+Ambient_Light_Brightness = 0.04
+Ambient_Light_Color = [255, 255, 255]
+
+Direct_Light_Color = [255, 245, 245]
+Direct_Light_Intensity = 1.5
+
+BloomExposure = 0.325
+BloomThreshold = 3.0
+
+[PostProcess]
+On = true
+Bloom = true
+SSR = false
+DOF = false
+SSAO = false
+ToneMapping = false
+BW = false

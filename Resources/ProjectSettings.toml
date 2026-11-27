@@ -1,0 +1,16 @@
+
+DebugVisualizeLightSources = false
+DevRenderUvs = false
+DevRenderDepths = false
+DevRenderNormals = false
+DevRenderColors = false
+
+[EditorCamera]
+Move_Speed = 3.0
+Rotation_Speed = 4.0
+FOV = 60
+
+[Window]
+Fullscreen = false
+StartWidth = 900
+StartHeight = 600

@@ -28,7 +28,6 @@ std::string wchar_to_string(const wchar_t* wide_str) {
     //     return ""; // Conversion failed
     // }
     // return result;
-
     return std::filesystem::path(wide_str).string();
 }
 
@@ -57,4 +56,39 @@ vector4 HexStrToRGBA(std::string hex) {
     throw std::invalid_argument("Invalid hex color format");
 
 }
+
+
+vector4 IntVectorToColor(vector4Int vec) {
+    return vector4((float)vec.x / 255.0f, (float)vec.y / 255.0f, (float)vec.z / 255.0f, (float)vec.w / 255.0f);
+}
+
+
+vector4 VectorToNormalizedColor(vector4 vec) {
+    return vector4(vec.x / 255.0f, vec.y / 255.0f, vec.z / 255.0f, vec.w / 255.0f);
+}
+
+
+void CopyVector4IntoGLM4(const vector4& vecSrc, vec4 vecDest) {
+    vecDest[0] = vecSrc.x;
+    vecDest[1] = vecSrc.y;
+    vecDest[2] = vecSrc.z;
+    vecDest[3] = vecSrc.w;
+}
+
+void CopyVector4IntoGLM3(const vector4& vecSrc, vec3 vecDest) {
+    vecDest[0] = vecSrc.x;
+    vecDest[1] = vecSrc.y;
+    vecDest[2] = vecSrc.z;
+}
+
+void CopyVector4IntoGLM2(const vector4& vecSrc, vec2 vecDest) {
+    vecDest[0] = vecSrc.x;
+    vecDest[1] = vecSrc.y;
+}
+
+
+
+
+
+
 

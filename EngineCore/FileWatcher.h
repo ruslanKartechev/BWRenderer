@@ -10,17 +10,14 @@
 namespace fs = std::filesystem;
 
 
-struct TrackedShader {
+
+struct FileWatcherTarget {
     std::string name;
     std::string path;
     fs::file_time_type timer;
-};
-
-
-struct TrackedFile {
-    std::string path;
-    fs::file_time_type time;
     bool updated;
+    int type; // 0 - config file, 1 - shader
+    void (*callback)(std::string path);
 };
 
 
@@ -31,19 +28,23 @@ public:
 
     void WatchShader(Shader& shader);
 
-    void WatchSettingsFile();
+    void WatchConfigFile(std::string path, void (*updateCallback)(std::string path));
+    // Called be the engine main loop from the main thread
+    void CheckUpdates();
 
-    void ProcessReloads();
+    void SetGlobalShaderReloadCallback(void (*ShaderReloadCallback)(std::string shaderName));
 
 private:
-    std::vector<TrackedShader> trackedShaders;
-    std::vector<TrackedShader> reloadQueue;
+    std::vector<FileWatcherTarget> trackedList;
+
     std::mutex queueMutex;
     std::jthread workerThread;
-    TrackedFile trackedSettings;
+    FileWatcherTarget trackedSettings;
 
     static fs::file_time_type GetFileTime(const std::string& path);
 
     void WatcherThreadLoop(std::stop_token stopToken);
+
+    void (*ShaderReloadCallback)(std::string shaderName) = nullptr;
 
 };

@@ -2,6 +2,7 @@
 #include "glad/glad.h"
 #include "InputSystem.h"
 #include <iostream>
+#include <dwmapi.h>
 
 bool CreateFirstWindowAndInitGL(ProgramWindow* params);
 
@@ -15,12 +16,28 @@ void Win32WindowUpdate(const ProgramWindow& params);
 #define WGL_CONTEXT_CORE_PROFILE_BIT_ARB  0x00000001
 #define WGL_CONTEXT_PROFILE_MASK_ARB      0x9126
 #define WGL_CONTEXT_CORE_PROFILE_BIT_ARB  0x00000001
-
 #define K2Int(v) static_cast<int>(GameInputKey::v)
+
+
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
+#ifndef DWMWA_BORDER_COLOR
+#define DWMWA_BORDER_COLOR 34
+#endif
+#ifndef DWMWA_CAPTION_COLOR
+#define DWMWA_CAPTION_COLOR 35
+#endif
+#ifndef DWMWA_TEXT_COLOR
+#define DWMWA_TEXT_COLOR 36
+#endif
+
 typedef HGLRC (WINAPI* ContextBuildFunc)(HDC, HGLRC, const int*);
 
-
 static int s_win32KeyMap[KEYS_BUFFER_SIZE] = {};
+
+
+
 
 void Window_InitializeKeyMap() {
     // K2K(Letters)
@@ -80,30 +97,6 @@ void Window_InitializeKeyMap() {
     s_win32KeyMap[VK_UP]    = K2Int(KEY_UP);
     s_win32KeyMap[VK_RIGHT] = K2Int(KEY_RIGHT);
     s_win32KeyMap[VK_DOWN]  = K2Int(KEY_DOWN);
-}
-
-
-void ProgramWindow::ProcessEvents()
-{
-    POINT win32MousePoint;
-
-    if (GetCursorPos(&win32MousePoint)) {
-        Input_SetAbsolutePosition(win32MousePoint.x, win32MousePoint.y);
-        ScreenToClient(hwnd, &win32MousePoint);
-        win32MousePoint.y = -(win32MousePoint.y - height);
-        if (win32MousePoint.x < 0)
-            win32MousePoint.x = 0;
-        if (win32MousePoint.y < 0)
-            win32MousePoint.y = 0;
-        Input_SetMousePosition(win32MousePoint.x, win32MousePoint.y);
-    }
-
-    MSG msg;
-    while (PeekMessage(&msg, hwnd, 0, 0, PM_REMOVE)) {
-        TranslateMessage(&msg);
-        DispatchMessage(&msg);
-    }
-
 }
 
 
@@ -200,9 +193,30 @@ void* GetAnyGLFuncAddress(const char *name) {
 
 
 
-void GetPixleFormatWin32(PIXELFORMATDESCRIPTOR& formatDescriptor) {
-    formatDescriptor.nSize = sizeof(PIXELFORMATDESCRIPTOR);
+
+void ProgramWindow::ProcessEvents()
+{
+    POINT win32MousePoint;
+
+    if (GetCursorPos(&win32MousePoint)) {
+        Input_SetAbsolutePosition(win32MousePoint.x, win32MousePoint.y);
+        ScreenToClient(hwnd, &win32MousePoint);
+        win32MousePoint.y = -(win32MousePoint.y - height);
+        if (win32MousePoint.x < 0)
+            win32MousePoint.x = 0;
+        if (win32MousePoint.y < 0)
+            win32MousePoint.y = 0;
+        Input_SetMousePosition(win32MousePoint.x, win32MousePoint.y);
+    }
+
+    MSG msg;
+    while (PeekMessage(&msg, hwnd, 0, 0, PM_REMOVE)) {
+        TranslateMessage(&msg);
+        DispatchMessage(&msg);
+    }
+
 }
+
 
 
 bool ProgramWindow::CreateNativeWindowOpenGL(){
@@ -232,14 +246,14 @@ bool ProgramWindow::CreateNativeWindowOpenGL(){
         1,
         PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER, // Flags
         PFD_TYPE_RGBA,  // The kind of framebuffer. RGBA or palette.
-        32,             // Colordepth of the framebuffer.
+        COLOR_BUFFER_BITS,  // Colordepth of the framebuffer.
         0, 0, 0, 0, 0, 0,
         0,
         0,
         0,
         0, 0, 0, 0,
-        24,  // Number of bits for the depth-buffer
-        8,   // Number of bits for the stencil-buffer
+        DEPTH_BUFFER_BITS,  // Number of bits for the depth-buffer
+        STENCIL_BUFFER_BITS,   // Number of bits for the stencil-buffer
         0,   // Number of Aux buffers in the framebuffer.
         PFD_MAIN_PLANE,
         0,
@@ -290,8 +304,12 @@ bool ProgramWindow::CreateNativeWindowOpenGL(){
                         | WS_SIZEBOX;
 
     RegisterClassEx(&wc);
+    int modalFrame = 0;
+    if (noMiniIcon) {
+        modalFrame = WS_EX_DLGMODALFRAME;
+    }
     HWND mainHwnd = CreateWindowEx(
-            0, mainWinClass, name, windowStyle,
+            modalFrame, mainWinClass, name, windowStyle,
             posX, posY,
             width, height,
             nullptr,
@@ -331,6 +349,34 @@ bool ProgramWindow::CreateNativeWindowOpenGL(){
     glRc = mainRC;
     hwnd = mainHwnd;
 
+    if (name != nullptr) {
+        SetWindowTextA(mainHwnd, name);
+    }
+
+    vector4Int captionColor = vector4Int(24, 30, 24);
+    vector4Int textColor = vector4Int(100, 250, 120);
+    vector4Int borderColor = vector4Int(0,0,0);
+    ApplyTitleBarStyle(true, captionColor, textColor, borderColor);
+
     ShowWindow(mainHwnd, SW_SHOW);
     return true;
+}
+
+void ProgramWindow::ApplyTitleBarStyle(bool darkMode,
+    vector4Int captionColor,
+    vector4Int textColor,
+    vector4Int borderColor)
+{
+    BOOL useDark = darkMode ? TRUE : FALSE;
+    if (FAILED(DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &useDark, sizeof(useDark)))) {
+        DwmSetWindowAttribute(hwnd, 19, &useDark, sizeof(useDark));
+    }
+
+    // THIS MAY NOT WORK ON OLDER WINDOWS 10
+    COLORREF wcaptionColor = RGB(captionColor.x, captionColor.y, captionColor.z);
+    COLORREF wtextColor = RGB(textColor.x, textColor.y, textColor.z);
+    COLORREF wborderColor = RGB(borderColor.x, borderColor.y, borderColor.z);
+    DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &wcaptionColor, sizeof(wcaptionColor));
+    DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR,    &wtextColor,    sizeof(wtextColor));
+    DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR,  &wborderColor,  sizeof(wborderColor));
 }

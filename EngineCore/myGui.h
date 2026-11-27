@@ -4,7 +4,7 @@
 class MyGui {
 public:
 
-    void InitForWindow(ProgramWindow* window);
+    void InitForWindow(std::shared_ptr<ProgramWindow> window);
 
     void StartFrame();
     void EndFrame();
@@ -15,7 +15,7 @@ public:
 
 private:
     bool initialized = false;
-    ProgramWindow* windowPtr = nullptr;
+    std::shared_ptr<ProgramWindow> mainWin = nullptr;
 
 };
 

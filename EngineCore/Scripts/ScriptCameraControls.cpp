@@ -16,8 +16,8 @@ class ProjectSettings;
 void ScriptCameraControls::ControlCamera(f32 dt) {
     auto& engine = *Engine::Self();
     Transform& cameraTransform = engine.scene.transforms.GetItemRef(engine.scene.camera.transformHandle);
-    float moveSpeed = engine.settings.Camera_Move_Speed;
-    float rotSpeed  = engine.settings.Camera_Rotation_Speed;
+    float moveSpeed = engine.projectSettings.EditorCamera_Move_Speed;
+    float rotSpeed  = engine.projectSettings.EditorCamera_Rotation_Speed;
 
     vec3 localMove = {};
     float verticalShift = 0;
@@ -75,11 +75,11 @@ void ScriptCameraControls::ControlCamera(f32 dt) {
 
 void ScriptCameraControls::ControlSettings() {
     auto& engine = *Engine::Self();
-    ProjectSettings& settings = engine.settings;
+    GraphicsSettings& settings = engine.graphicsSettings;
 
     if (Input_IsKeyDown(GameInputKey::KEY_1)) {
-        settings.UseGammaCorrection  = !settings.UseGammaCorrection;
-        std::cout << "[GammaCorrection]: " << settings.UseGammaCorrection << std::endl;
+        settings.GammaCorrectionOn  = !settings.GammaCorrectionOn;
+        std::cout << "[GammaCorrection]: " << settings.GammaCorrectionOn << std::endl;
     }
     if (Input_IsKeyDown(GameInputKey::KEY_P)) {
         settings.DevRenderDepths  = !settings.DevRenderDepths;
@@ -91,33 +91,22 @@ void ScriptCameraControls::ControlSettings() {
     }
 
     if (Input_IsKeyDown(GameInputKey::KEY_J)) {
-        settings.RenderSkyBox  = !settings.RenderSkyBox;
-        std::cout << "[Render Skybox]: " << settings.RenderSkyBox << std::endl;
+        settings.SkyboxOn  = !settings.SkyboxOn;
+        std::cout << "[Render Skybox]: " << settings.SkyboxOn << std::endl;
     }
     if (Input_IsKeyDown(GameInputKey::KEY_K)) {
-        settings.RenderShadows  = !settings.RenderShadows;
-        std::cout << "[Render Shadows]: " << settings.RenderShadows << std::endl;
+        settings.ShadowsOn  = !settings.ShadowsOn;
+        std::cout << "[Render Shadows]: " << settings.ShadowsOn << std::endl;
     }
     if (Input_IsKeyDown(GameInputKey::KEY_L)) {
-        settings.PostProcess  = !settings.PostProcess;
-        std::cout << "[Render PostProcess]: " << settings.PostProcess << std::endl;
+        settings.PostProcess_On  = !settings.PostProcess_On;
+        std::cout << "[Render PostProcess]: " << settings.PostProcess_On << std::endl;
     }
     if (Input_IsKeyDown(GameInputKey::KEY_B)) {
         settings.PostProcess_Bloom  = !settings.PostProcess_Bloom;
         std::cout << "[Render PostProcess_Bloom]: " << settings.PostProcess_Bloom << std::endl;
     }
-    if (Input_IsKeyDown(GameInputKey::KEY_R)) {
-        settings.PostProcess_SSR  = !settings.PostProcess_SSR;
-        std::cout << "[Render PostProcess_SSR]: " << settings.PostProcess_SSR << std::endl;
-    }
-    if (Input_IsKeyDown(GameInputKey::KEY_O)) {
-        settings.PostProcess_DOF  = !settings.PostProcess_DOF;
-        std::cout << "[Render PostProcess_DOF]: " << settings.PostProcess_DOF << std::endl;
-    }
-    if (Input_IsKeyDown(GameInputKey::KEY_P)) {
-        settings.PostProcess_ToneMapping  = !settings.PostProcess_ToneMapping;
-        std::cout << "[Render PostProcess_DOF]: " << settings.PostProcess_ToneMapping << std::endl;
-    }
+
 }
 
 
@@ -151,8 +140,8 @@ void ScriptCameraControls::GUIUpdate(f32 deltaTime) {
     Transform& cameraTransform = engine.scene.transforms.GetItemRef(engine.scene.camera.transformHandle);
 
     ImGui::Begin("Camera Controls");
-    ImGui::SliderFloat("Move Speed", &engine.settings.Camera_Move_Speed, 1.0f, 100.0f);
-    ImGui::SliderFloat("Rot. Speed", &engine.settings.Camera_Rotation_Speed, 1.0f, 50.0f);
+    ImGui::SliderFloat("Move Speed", &engine.projectSettings.EditorCamera_Move_Speed, 1.0f, 100.0f);
+    ImGui::SliderFloat("Rot. Speed", &engine.projectSettings.EditorCamera_Rotation_Speed, 1.0f, 50.0f);
 
     std::string posStr = std::format("Position: {0:.2},{1:.2},{2:.2}", cameraTransform.position[0], cameraTransform.position[1], cameraTransform.position[2]);
     ImGui::LabelText("##", posStr.c_str());

@@ -40,21 +40,26 @@ uniform vec3 _CameraPosition;
 uniform vec4 _GlobalTime; // x - time, y - deltaTime
 
 
+const float PI = 3.14159265359;
+const float TWO_PI = 6.28318530718;
+const float HALF_PI = 1.57079632679;
+
 const int TYPE_GRASS = 1;
 const int TYPE_FLOWER_1 = 2;
 const int TYPE_FLOWER_2 = 3;
 const int TYPE_FLOWER_3 = 4;
 
 const int GRASS_BUFFER_MAX_LEN = 1000000; // 1,000,000
+const int BLADES_GRID_SIZE = 4;
 const float CLIP_RADIUS_ADDED = 2.0;
 const float TERRAIN_HEIGHT_POWER = 3.0;
 
 // Distance Fading
-const float NEAR_FADE = 25;
-const float FAR_FADE = 50;
 // Start of the fading section for individual grass blades
-const float NEAR_FADE2 = NEAR_FADE * NEAR_FADE;
+const float NEAR_FADE = 25;
 // End of the fading section for individual grass blades
+const float FAR_FADE = 50;
+const float NEAR_FADE2 = NEAR_FADE * NEAR_FADE;
 const float FAR_FADE2 = FAR_FADE * FAR_FADE;
 const float FADE_RANGE2 = FAR_FADE2 - NEAR_FADE2;
 
@@ -64,7 +69,6 @@ const float DISTANCE_SURVIVE_RATE_INV = 1.0 - DISTANCE_SURVIVE_RATE;
 // Clustering
 const float PULL_STRENGTH = 0.105;
 const float VORONOI_FREQ = 0.25;
-const int BLADES_GRID_SIZE = 5;
 const float GRASS_GRID_JITTER = 0.3;
 const float COLOR_VAR_FREQ = 0.104512;
 
@@ -199,8 +203,8 @@ void main(){
                 if(grassIdx < GRASS_BUFFER_MAX_LEN)
                 {
                     float baseWidth = mix(1.0, 3.0, fadeLerp);
-                    angle = RandomHash2D(vec2(subPos)) * 1.57 - 3.14;
-
+                    angle = RandomHash2D(vec2(subPos)) * 6.28;
+//                    angle = PI * +0.5;
                     float hr = RandomHash2D(subPos + vec2(-25.25, 15.3));
                     heightVariation = mix(-0.2, 0.1, hr);
                     // Position Hash based variation

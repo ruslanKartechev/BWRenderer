@@ -4,7 +4,7 @@
 #include "Texture.h"
 #include "Handle.h"
 #include "GameScene.h"
-#include "assimp/assimp/scene.h"
+#include "assimp/scene.h"
 #include "Shader.h"
 #include "Mesh.h"
 
@@ -63,11 +63,7 @@ public:
 
     static std::string GetGlobalPath(const std::filesystem::path& path);
 
-    static std::string GetProjectSettingsPath();
     static std::string GetShadersListPath();
-    static std::string GetGraphicsSettingsPath();
-    static std::string GetWorldSettingsPath();
-
 
     static std::string GetGlobalPathTextures(const std::filesystem::path& path);
 

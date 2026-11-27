@@ -1,7 +1,5 @@
 #pragma once
 #include "../MyTypes.h"
-#include "../Terrain.h"
-#include "../Transform.h"
 
 class AssetManager;
 

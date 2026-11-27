@@ -14,7 +14,10 @@ void main(){
 ///endsection
 
 
+
+
 ///section Fragment
+#define DEBUG_NORMALS__
 
 layout(location = 0) out vec4 FragColor;
 layout(binding = 0) uniform sampler2D u_gAlbedoSmoothness;
@@ -45,6 +48,12 @@ vec3 ReconstructWorldPos(vec2 uv, float depth) {
     return worldPos.xyz;
 }
 
+const float SSS_DISTORTION = 0.125;
+const float SSS_POWER = 2.0;
+const float SSS_DIRECT_SCALE = 0.9;
+const float SSS_BACK_DIFFUSE_SCALE = 0.8;
+const vec3 SSS_TINT = vec3(1.15, 1.2, 0.55);
+const float DIFFUSE_WRAP_STR = 0.3;
 
 void main(){
     float depth = texture(u_gDepth, v_uv).r;
@@ -54,28 +63,43 @@ void main(){
     }
     vec4 albedoRead = texture(u_gAlbedoSmoothness, v_uv);
     vec4 normalRead = texture(u_gNormal, v_uv);
-    vec3 normal = normalRead.xyz;
+    vec3 N = normalRead.xyz;
     vec3 color = albedoRead.rgb;
     float smoothness = albedoRead.w;
+    float translucency = normalRead.w;
     float reflectivity = 0.0;
     vec3 fragWorldPos = ReconstructWorldPos(v_uv, depth);
-
-    vec3 invLightDir = normalize(-DIRECTIONAL_LIGHT.direction);
+    vec3 V = normalize(VIEW_POS - fragWorldPos);
+    vec3 invL = normalize(-DIRECTIONAL_LIGHT.direction);
+    vec3 L = -invL;
+    // Diffuse
+    float wrap = DIFFUSE_WRAP_STR * translucency;
     vec3 lightColor = DIRECTIONAL_LIGHT.color * DIRECTIONAL_LIGHT.intensity;
-    vec3 diffuseLight = max(dot(normal, invLightDir), 0.0) * color * lightColor;
-    vec3 viewDir = normalize(VIEW_POS - fragWorldPos);
-    vec3 halfway = normalize(viewDir + invLightDir);
-    float specPower = pow(max(dot(normal, halfway), 0.0), exp2(25.0 * smoothness + 1.0));
+    vec3 diffuseLight = max(dot(N, invL) + wrap, 0.0) * color * lightColor;
+    // Specular (Gloss)
+    vec3 halfway = normalize(V + invL);
+    float specPower = pow(max(dot(N, halfway), 0.0), exp2(25.0 * smoothness + 1.0));
     vec3 specularColor = specPower * color * lightColor;
+    // Translusency (Backside lighting)
+    vec3 backLightDir = -normalize(invL + N * SSS_DISTORTION);
+    float forwardScatter = pow(max(dot(V, backLightDir), 0.0), SSS_POWER) * SSS_DIRECT_SCALE;
+    float backDiffuse = max(dot(N, L), 0.0) * SSS_BACK_DIFFUSE_SCALE;
+    vec3 trans = (forwardScatter + backDiffuse) * lightColor * color * translucency;
+//    trans = vec3(0.0, 0.0, 0.0);
 
     // Skybox reflections
     float lodLevel = (1.0 - smoothness) * 8.0;
-    vec3 reflectionDir = reflect(-viewDir, normal);
+    vec3 reflectionDir = reflect(-V, N);
     vec3 reflectionColor = textureLod(u_Skybox, reflectionDir, lodLevel).xyz;
     vec3 environmentSpecular = reflectionColor * color * reflectivity;
 
-    vec3 outcolor = diffuseLight + specularColor + environmentSpecular;
+    vec3 outcolor = diffuseLight + specularColor + environmentSpecular + trans;
+
+    #ifdef DEBUG_NORMALS
+    FragColor = vec4(N,  1.0);
+    #else
     FragColor = vec4(outcolor,  1.0);
+    #endif
 }
 ///endsection
 

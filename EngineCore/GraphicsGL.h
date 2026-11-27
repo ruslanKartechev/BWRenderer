@@ -52,15 +52,16 @@ void GL_InitDefaultMaterials(AssetManager& assets);
 void GL_InitMaterialParametersDefault3D(Material& material, AssetManager& assets);
 // endregion
 
-// region Graphics
-void GL_InitGraphics(i32 width, i32 height);
+// region Render Targets Graphics
+void GL_BuildRenderTargets(i32 width, i32 height);
+
 void GL_ResizeRenderTarget(i32 width, i32 height);
 // endregion
 
-// region Rendering
+// region Rendering Loop
 void GL_RenderScene(Engine& engine);
-void GL_OpaquePass(GameScene& scene, Camera& camera, AssetManager& assets, ProjectSettings& settings);
-void GL_ForwardRenderTransparent(GameScene& scene, Camera& camera, AssetManager& assets, ProjectSettings& settings);
+void GL_OpaquePass(GameScene& scene, Camera& camera, AssetManager& assets);
+void GL_ForwardRenderTransparent(GameScene& scene, Camera& camera, AssetManager& assets, GraphicsSettings& settings);
 void GL_SkyboxPass(GameScene& scene, AssetManager& assets, u32 frameBuffer);
 void GL_AllocateGraphicsTerrain(Terrain& terrain);
 
@@ -71,6 +72,7 @@ void GL_UpdateFloatProperty(Shader& shader, const char* name, const f32 value);
 void GL_UpdateVector3Property(Shader& shader, const char* name, const vec3 value);
 void GL_UpdateVector4Property(Shader& shader, const char* name, const vec4 value);
 
+void GL_Windows_EndFrame(Engine& engine);
 // endregion
 
 

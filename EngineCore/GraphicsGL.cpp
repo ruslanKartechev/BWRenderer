@@ -1,5 +1,6 @@
 #include <iostream>
 #include "GraphicsGL.h"
+
 #include "Material.h"
 #include "Uniforms.h"
 #include "Camera.h"
@@ -7,10 +8,8 @@
 #include "Terrain.h"
 #include "cglm/cglm.h"
 #include "Mesh.h"
-#include "GameTime.h"
-#include <cstddef>
-
 #include "Utils.h"
+#include "GameTime.h"
 
 #define DRAW_DEBUG_TERRAIN_COLORS
 #define LOG_INIT_PROPERTIES
@@ -23,7 +22,6 @@ static PostProcessStack ppStack = {};
 static constexpr u32 RENDER_TEX_TYPE = GL_FLOAT;
 static constexpr i32 RENDER_TEX_STORE_FORMAT = GL_RGBA16F;
 static constexpr u32 RENDER_TEX_IN_FORMAT = GL_RGBA;
-static i32 GL_SSBO_INDEX = 0;
 
 
 // region Helpers
@@ -62,14 +60,14 @@ static void GL_RenderTargetToScreen(const RenderTarget& target,
 }
 
 void GL_RenderPostProcessBufferToScreen(const PostProcessStack& stack,
-                                        const ProjectSettings& settings,
+                                        const GraphicsSettings& settings,
                                         AssetManager& assets,
                                         bool aBuffer) {
 
     Shader& screenShader = assets.GetShader(assets.shaderScreenRenderTexture);
     glUseProgram(screenShader.GetShaderId());
 
-    f32 gammaValue = settings.UseGammaCorrection ? settings.GammaValue : 1.0;
+    f32 gammaValue = settings.GammaCorrectionOn ? settings.GammaValue : 1.0;
     screenShader.SetFloat("_GAMMA", gammaValue);
     // std::cout << "Gamme value " << gammaValue << "  settings.UseGammaCorrection" << settings.UseGammaCorrection << std::endl;
 
@@ -412,7 +410,7 @@ void GL_BuildRenderTarget(RenderTarget& target,
 }
 
 
-void GL_InitGraphics(i32 width, i32 height)
+void GL_BuildRenderTargets(i32 width, i32 height)
 {
     std::cout << "[Graphics] Init " << width << "height: " << height << std::endl;
     GL_BuildRenderTarget(renderTarget, width, height);
@@ -714,8 +712,7 @@ static void GL_UseMaterial(const Material& material,
 
 void GL_OpaquePass(GameScene& scene,
                    Camera& camera,
-                   AssetManager& assets,
-                   ProjectSettings& settings) {
+                   AssetManager& assets) {
     glBindFramebuffer(GL_FRAMEBUFFER, renderTarget.mainFB); // Main frame buffer
 
     scene.transforms.GetItemRef(scene.mainLight.transformHandle);
@@ -896,6 +893,12 @@ void GL_DeferredLightingPass(RenderTarget target,
     glEnable(GL_DEPTH_TEST);
 }
 
+
+void GL_Windows_EndFrame(Engine& engine) {
+    if (engine.mainWin != nullptr) {
+        SwapBuffers(engine.mainWin->dc);
+    }
+}
 // endregion
 
 
@@ -1594,11 +1597,11 @@ void Bloom(const RenderTarget& target,
 }
 
 
-void GL_RenderPostProcess(const RenderTarget& target,
+void GL_PostProcessPass(const RenderTarget& target,
                           const PostProcessStack& stack,
                           AssetManager& assets,
                           Camera& camera,
-                          const ProjectSettings& settings) {
+                          const GraphicsSettings& settings) {
 
     bool readBufferA = true;
     // SSR writes to B_Buffer
@@ -1681,10 +1684,10 @@ void GL_UIPass(RenderTarget& target, GameScene& scene, AssetManager& assets, MyG
 void GL_RenderScene(Engine& engine) {
 
     BindRenderTarget(renderTarget);
-    auto& settings = engine.settings;
+    auto& settings = engine.graphicsSettings;
     auto& camera = engine.scene.camera;
     auto& assets = engine.assetManager;
-    bool postProcess = settings.PostProcess;
+    bool postProcess = settings.PostProcess_On;
     bool devDepths = settings.DevRenderDepths;
     bool devNormals = settings.DevRenderNormals;
     bool devUvs = settings.DevRenderUvs;
@@ -1703,12 +1706,14 @@ void GL_RenderScene(Engine& engine) {
 #endif
 
     auto& scene = engine.scene;
-    glm_vec3_copy(settings.Ambient_Light_Color, scene.ambientLightColor);
-    glm_vec3_copy(settings.Direct_Light_Color, scene.mainLight.color);
-    scene.ambientIntensity = settings.Ambient_Light_Brightness;
-    scene.mainLight.intensity = settings.Direct_Light_Intensity;
+    if (settings.ForceSceneColorOverride) {
+        CopyVector4IntoGLM4(settings.Ambient_Light_Color, scene.ambientLightColor);
+        CopyVector4IntoGLM4(settings.Direct_Light_Color, scene.mainLight.color);
+        scene.ambientIntensity = settings.Ambient_Light_Brightness;
+        scene.mainLight.intensity = settings.Direct_Light_Intensity;
+    }
 
-    GL_OpaquePass(scene, camera, assets, settings);
+    GL_OpaquePass(scene, camera, assets);
     GL_InstancedPass(renderTarget, assets, camera, scene);
     GL_VegetationPass(assets, camera, scene);
 
@@ -1719,12 +1724,13 @@ void GL_RenderScene(Engine& engine) {
     GL_DeferredLightingPass(renderTarget, ppStack, scene, camera, assets);
     GL_BlitDepthFromGBuffer(renderTarget, ppStack);
 
-    if (settings.RenderSkyBox) {
+    if (settings.SkyboxOn) {
         GL_SkyboxPass(scene, assets, ppStack.postProcessA_FB);
     }
     // Transparent Pass
     // GL_ForwardRenderTransparent(engine.scene, camera, assets);
-    GL_RenderPostProcess(renderTarget, ppStack, assets, camera, settings);
+    GL_PostProcessPass(renderTarget, ppStack, assets, camera, settings);
+
     GL_UIPass(renderTarget, scene, assets, &engine.gui);
 
     // if (devDepths) {

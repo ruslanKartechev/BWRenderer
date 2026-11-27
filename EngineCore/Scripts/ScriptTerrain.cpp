@@ -12,6 +12,8 @@
 #include "../NoiseGenerator.h"
 #include "../VegetationGenerator.h"
 #include "../Utils.h"
+#include "../MyTypes.h"
+#include "cglm/cglm.h"
 
 //region Constants
 constexpr f32 LightDebugScale = .25f;
@@ -276,7 +278,7 @@ static void GenerateFlowersCombinedMesh(CombinedMesh& uberMesh) {
         GrassGenConfig config{};
         config.height = GRASS_BASE_HEIGHT;
         config.width = 0.016f;
-        config.widthBase = 0.036f;
+        config.widthBase = 0.028f;
         config.stepsCount = 5;
         config.topPointXLerp = 0.7f;
         Mesh grassMesh {};
@@ -368,8 +370,11 @@ static void InitGrassAndFlowers(GameScene& scene, AssetManager& assets) {
         renderMat.renderMode = RenderMode::Opaque;
         renderMat.shaderHandle = assets.FindShaderByName("Grass_G");
 
-        vector4 grassColor1 = HexStrToRGBA("#41980a");
-        vector4 grassColor2 = HexStrToRGBA("#136d15");
+        // vector4 grassColor1 = HexStrToRGBA("#41980a");
+        // vector4 grassColor2 = HexStrToRGBA("#136d15");
+        vector4 grassColor1 = HexStrToRGBA("#d9ff5c");
+        vector4 grassColor2 = HexStrToRGBA("#fff37b");
+
         printf("--- grassColor1, (%f, %f, %f, %f)", grassColor1.x, grassColor1.y, grassColor1.z, grassColor1.w);
         printf("--- grassColor2, (%f, %f, %f, %f)", grassColor2.x, grassColor2.y, grassColor2.z, grassColor2.w);
 
@@ -379,7 +384,7 @@ static void InitGrassAndFlowers(GameScene& scene, AssetManager& assets) {
 
         renderMat.SetTextureDefinition(ID_WindMap, h_WindMap, 0);
         renderMat.SetTextureDefinition(Id_ColorMap, h_flowerPalette, 1);
-        renderMat.SetFloatDefinition(ID_Smoothness, 0.26);
+        renderMat.SetFloatDefinition(ID_Smoothness, 0.3);
         auto terrSizeVec = vector4(terrainSize, terrainSize, 0, 0);
         renderMat.SetVectorDefinition(ID_TerrainSize, terrSizeVec);
 
@@ -778,11 +783,12 @@ static void UpdateSlidingTerrain() {
 }
 
 
+static bool BUILD_TERRAIN = false;
+static bool BUILD_VEGETATION = true;
 
 
+void ScriptTerrain::Create() {}
 
-void ScriptTerrain::Create() {
-}
 void ScriptTerrain::Start() {
     auto& engine = *Engine::Self();
     engine.LoadSkybox(engine.scene.skybox, "Skybox", true);
@@ -794,9 +800,13 @@ void ScriptTerrain::Start() {
     InitSceneLights(engine.scene);
     PlaceObjectsToScene(engine.assetManager, engine.scene);
 
-    // CreateOrUpdateTerrain();
-    // Vegetation
-    InitGrassAndFlowers(engine.scene, engine.assetManager);
+    if (BUILD_TERRAIN) {
+        CreateOrUpdateTerrain();
+    }
+
+    if (BUILD_VEGETATION) {
+        InitGrassAndFlowers(engine.scene, engine.assetManager);
+    }
     // InitNoiseDebugUI(engine);
 
     for (auto& handle : engine.scene.activeUIHandles) {

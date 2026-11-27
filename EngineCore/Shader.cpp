@@ -1,3 +1,5 @@
+#define __LOG_UNIFORM_ERRORS
+
 #include "Shader.h"
 #include <iostream>
 #include "AssetManager.h"
@@ -18,7 +20,7 @@ bool Shader::IsCompute() const
 
 
 void Shader::GetVertexFragmentPath(const char* shaderName, std::string& out_vertexPath, std::string& out_fragmentPath) {
-    std::string path = ProjectSettings::ResourcesPath + "/Shaders/" + std::string(shaderName);
+    std::string path = ProjectSettings::ResourcesAbsPath + "/Shaders/" + std::string(shaderName);
     out_vertexPath = (path + ".vert");
     out_fragmentPath = (path + ".frag");
 }
@@ -38,13 +40,13 @@ void Shader::SetName(const char* shaderName) {
 
 void Shader::SetNameAndPathSeparate(const char* shaderName, const char* vertex, const char* fragment) {
     m_name = shaderName;
-    m_mainPath = ProjectSettings::ResourcesPath  + "/Shaders/" + std::string(vertex) + ".vert";
-    m_fragmentPath = ProjectSettings::ResourcesPath  + "/Shaders/" + std::string(fragment) + ".frag";
+    m_mainPath = ProjectSettings::ResourcesAbsPath  + "/Shaders/" + std::string(vertex) + ".vert";
+    m_fragmentPath = ProjectSettings::ResourcesAbsPath  + "/Shaders/" + std::string(fragment) + ".frag";
 }
 
 void Shader::SetNameAndPath(const char* shaderName, const char* path) {
     m_name = shaderName;
-    m_mainPath = ProjectSettings::ResourcesPath  + "/Shaders/" + std::string(path);
+    m_mainPath = ProjectSettings::ResourcesAbsPath  + "/Shaders/" + std::string(path);
     if (m_mainPath.extension().string() == std::string(".glsl")) {
         m_isCompute = true;
     }
@@ -59,8 +61,8 @@ Shader::Shader(const char* vertPath, const char* fragPath)
         : m_ShaderID(0),  m_isCompiled(false), m_hasErrors(false)
 {
     m_name = vertPath;
-    m_mainPath = (ProjectSettings::ResourcesPath + "/Shaders/" + std::string(vertPath));
-    m_fragmentPath = (ProjectSettings::ResourcesPath + "/Shaders/" + std::string(fragPath));
+    m_mainPath = (ProjectSettings::ResourcesAbsPath + "/Shaders/" + std::string(vertPath));
+    m_fragmentPath = (ProjectSettings::ResourcesAbsPath + "/Shaders/" + std::string(fragPath));
 }
 
 Shader::~Shader() {
@@ -115,8 +117,7 @@ i32 Shader::Recompile() {
     if (newShaderId != 0) {
 
 #ifdef LOG_SHADER_RECOMPILATION
-        std::cout << "\n\nCompile success! updated shaderID: " << newShaderId  << std::endl;
-        std::cout << "Previous ID " << m_ShaderID << " New Shader ID: " << newShaderId << std::endl << std::endl;
+        std::cout << "\nShader Recompiled! " << newShaderId  << " [OldID " << m_ShaderID << "]" << std::endl;
 #endif
         if (m_ShaderID != newShaderId) {
             glDeleteProgram(m_ShaderID);
@@ -484,7 +485,9 @@ void Shader::SetVec2(const std::string& name, const vec2 v) const {
         glUniform2fv(loc, 1, (const float*)v);
     }
     else {
-        std::cerr << "[Shader] Failed set vec2: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
+#ifdef LOG_UNIFORM_ERRORS
+        std::cerr << "[Shader] Failed to set vec2: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
+#endif
     }
 }
 
@@ -494,7 +497,9 @@ void Shader::SetVec3(const std::string& name, const vec3 v) const {
         glUniform3fv(loc, 1, (const float*)v);
     }
     else {
-        std::cerr << "[Shader] Failed set vec3: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
+#ifdef LOG_UNIFORM_ERRORS
+        std::cerr << "[Shader] Failed to set vec3: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
+#endif
     }
 }
 
@@ -504,7 +509,9 @@ void Shader::SetVec4(const std::string& name, const vec4 v) const {
         glUniform4fv(loc, 1, (const float*)v);
     }
     else {
-        // std::cerr << "[Shader] Failed set vec4: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
+#ifdef LOG_UNIFORM_ERRORS
+         std::cerr << "[Shader] Failed set vec4: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
+#endif
     }
 }
 

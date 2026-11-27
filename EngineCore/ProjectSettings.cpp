@@ -4,6 +4,6 @@
 #include <iostream>
 #include "MyTypes.h"
 
-std::string ProjectSettings::RootPath = {};
-std::string ProjectSettings::ResourcesPath = {};
+std::string ProjectSettings::RootAbsPath = {};
+std::string ProjectSettings::ResourcesAbsPath = {};
 

@@ -21,3 +21,14 @@ int TrueMod(int coord, int size);
 std::string wchar_to_string(const wchar_t* wide_c_str);
 
 vector4 HexStrToRGBA(std::string hex);
+
+vector4 IntVectorToColor(vector4Int vec);
+
+vector4 VectorToNormalizedColor(vector4 vec);
+
+void CopyVector4IntoGLM4(const vector4& vecSrc, vec4 vecDest);
+
+void CopyVector4IntoGLM3(const vector4& vecSrc, vec3 vecDest);
+
+void CopyVector4IntoGLM2(const vector4& vecSrc, vec2 vecDest);
+

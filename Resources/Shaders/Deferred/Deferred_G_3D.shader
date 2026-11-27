@@ -71,7 +71,6 @@ void main(){
     normal = normal * 2.0 - 1.0;
     normal = normalize(out_TBN * normal);
     gAlbedoSmoothness = vec4(texColor.rgb, _SMOOTHNESS);
-    //    gAlbedoSmoothness = vec4(1.0, 1.0, 1.0, 1.0);
-    gNormal = vec4(normal, _SSR_POWER);
+    gNormal = vec4(normal, 0.0);
 }
 ///endsection

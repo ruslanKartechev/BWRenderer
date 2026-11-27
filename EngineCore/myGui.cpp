@@ -2,24 +2,22 @@
 #include "myGui.h"
 
 #include "GameTime.h"
-#include "imgui/imgui.h"
-#include "imgui/imgui_impl_opengl3.h"
+#include "imgui.h"
+#include "imgui_impl_opengl3.h"
 #include "GraphicsGL.h"
 #include "InputSystem.h"
 #include "ProgramWindow.h"
 
-static bool demoOpen = false;
-
-void MyGui::InitForWindow(ProgramWindow* window) {
+void MyGui::InitForWindow(std::shared_ptr<ProgramWindow> window) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    windowPtr = window;
+    mainWin = window;
 
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.BackendPlatformName = "Custom_Engine_Backend";
     io.ConfigDpiScaleFonts = true;
-    io.DisplaySize = ImVec2(windowPtr->width, windowPtr->height);
+    io.DisplaySize = ImVec2(mainWin->width, mainWin->height);
     ImGui::StyleColorsDark();
 
     bool result = ImGui_ImplOpenGL3_Init("#version 450 core");
@@ -51,7 +49,7 @@ void MyGui::StartFrame() {
     // std::cout << "GUI --- StartFrame" << std::endl;
     ImGuiIO& io = ImGui::GetIO();
     io.DeltaTime = static_cast<f32>(Time_Dt());
-    io.DisplaySize = ImVec2(static_cast<f32>(windowPtr->width), static_cast<f32>(windowPtr->height));
+    io.DisplaySize = ImVec2(static_cast<f32>(mainWin->width), static_cast<f32>(mainWin->height));
 
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
@@ -64,7 +62,7 @@ void MyGui::UpdateInputs() {
     {
         vec2 mousePos;
         Input_GetMousePosition(mousePos);
-        f32 yPos = (f32)(windowPtr->height) - mousePos[1];
+        f32 yPos = (f32)(mainWin->height) - mousePos[1];
         io.AddMousePosEvent(mousePos[0], yPos);
     }
     auto MapKey = [&](GameInputKey myKey, ImGuiKey imguiKey) {

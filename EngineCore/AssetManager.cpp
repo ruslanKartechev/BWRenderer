@@ -3,8 +3,8 @@
 #include <iostream>
 
 #include "MyTypes.h"
-#include "assimp/assimp/Importer.hpp"
-#include "assimp/assimp/postprocess.h"
+#include "assimp/Importer.hpp"
+#include "assimp/postprocess.h"
 #include "AssetManager.h"
 
 #include "ProjectSettings.h"
@@ -17,28 +17,15 @@
 static const int MAX_STRCMP_ITERATIONS = 256;
 
 
-std::string AssetManager::GetProjectSettingsPath() {
-    auto p = std::filesystem::path("Settings.ini");
-    return GetGlobalPath(p);
-}
-
-
 std::string AssetManager::GetShadersListPath() {
     auto p = std::filesystem::path("ShadersList.ini");
     return GetGlobalPath(p);
 }
-std::string AssetManager::GetGraphicsSettingsPath() {
-    auto p = std::filesystem::path("GraphicsSettings.ini");
-    return GetGlobalPath(p);
-}
-std::string AssetManager::GetWorldSettingsPath() {
-    auto p = std::filesystem::path("WorldSettings.ini");
-    return GetGlobalPath(p);
-}
+
 
 std::string AssetManager::GetGlobalPath(const std::filesystem::path& path)
 {
-    std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
+    std::filesystem::path fullPath = (ProjectSettings::ResourcesAbsPath);
     fullPath = fullPath / path;
     fullPath.make_preferred();
     return fullPath.string();
@@ -46,7 +33,7 @@ std::string AssetManager::GetGlobalPath(const std::filesystem::path& path)
 
 std::string AssetManager::GetGlobalPathTextures(const std::filesystem::path& path)
 {
-    std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
+    std::filesystem::path fullPath = (ProjectSettings::ResourcesAbsPath);
     fullPath = fullPath / "Textures" / path;
     fullPath.make_preferred();
     return fullPath.string();
@@ -54,7 +41,7 @@ std::string AssetManager::GetGlobalPathTextures(const std::filesystem::path& pat
 
 std::string AssetManager::GetGlobalPathShader(const std::filesystem::path& path)
 {
-    std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
+    std::filesystem::path fullPath = (ProjectSettings::ResourcesAbsPath);
     fullPath = fullPath / "Shaders" / path;
     fullPath.make_preferred();
     return fullPath.string();
@@ -62,7 +49,7 @@ std::string AssetManager::GetGlobalPathShader(const std::filesystem::path& path)
 
 std::string AssetManager::GetGlobalPathModel(const std::filesystem::path& path)
 {
-    std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
+    std::filesystem::path fullPath = (ProjectSettings::ResourcesAbsPath);
     fullPath = fullPath / "Models" / path;
     fullPath.make_preferred();
     return fullPath.string();
@@ -70,7 +57,7 @@ std::string AssetManager::GetGlobalPathModel(const std::filesystem::path& path)
 
 
 bool AssetManager::ReadStringContent(std::string &content, const std::filesystem::path& path) {
-    std::filesystem::path fullPath = (ProjectSettings::ResourcesPath);
+    std::filesystem::path fullPath = (ProjectSettings::ResourcesAbsPath);
     fullPath = fullPath / path;
     fullPath.make_preferred(); // convert slash to backslash (or vice versa)
 
