@@ -13,6 +13,12 @@ int TrueMod(int coord, int size) {
     return (shiftedValue % size + size) % size;
 }
 
+bool iequals(std::string_view a, std::string_view b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+        [](unsigned char c1, unsigned char c2) {
+            return std::tolower(c1) == std::tolower(c2);
+        });
+}
 
 std::string wchar_to_string(const wchar_t* wide_str) {
     // if (!wide_c_str)

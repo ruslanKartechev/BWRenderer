@@ -20,23 +20,16 @@ void main(){
 
 
 ///section Fragment
-#define BLACK_WHITE
+
+//#define BLACK_WHITE
 out vec4 FragColor;
 in vec2 v_uv;
 layout (binding = 0) uniform sampler2D mainTex;
 uniform float _GAMMA = 1.0;
 
 void main(){
-#ifdef BLACK_WHITE
     vec4 color = texture(mainTex, fract(v_uv), 0.0);
-    float r = color.r / 2.0f;
-//    r = r * r * r;
-//    r = r * 3.0;
-    FragColor = vec4(r, r, r, 1.0);
-    return;
-#else
-    color = pow(color, vec4(1.0 / _GAMMA));
+//    color = pow(color, vec4(1.0 / _GAMMA));
     FragColor = vec4(color.rgb, 1.0);
-#endif
 }
 ///endsection

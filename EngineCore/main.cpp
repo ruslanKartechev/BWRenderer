@@ -5,10 +5,9 @@
 #include "AssetManager.h"
 #include "GraphicsGL.h"
 #include "Engine.h"
-#include "FileWatcher.h"
 #include "ProgramWindow.h"
+#define NOMINMAX
 #include <windows.h>
-#include "FileParser.h"
 
 // region Static Data
 static ProgramWindow mainWin = {};
@@ -68,7 +67,7 @@ void AttachNativeConsole() {
 
 bool CreateMainWindow(ProgramWindow& window, HINSTANCE hInstance) {
 
-    window.name = "Nice Vegetation :)";
+    window.name = "Honey Bee :)";
     window.width = 1200;
     window.height = 900;
     window.posX = 700;

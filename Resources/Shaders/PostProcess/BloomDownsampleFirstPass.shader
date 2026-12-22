@@ -29,6 +29,16 @@ const float W3 = 0.125;
 
 const vec3 colorKernel = vec3(0.9126, 0.8152, 0.9722); // vec3(0.2126, 0.7152, 0.0722)
 
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+vec3 Prefilter(vec3 color, float threshold, float knee) {
+    float br = dot(color, LUMA); // or max(color.r, max(color.g, color.b))
+    float soft = clamp(br - threshold + knee, 0.0, 2.0 * knee);
+    soft = (soft * soft) / max(4.0 * knee, 0.00001);
+    float contribution = max(soft, br - threshold) / max(br, 0.00001);
+    return color * contribution;
+}
+
 vec3 Sample(){
     float x = u_TexelSize.x;
     float y = u_TexelSize.y;
@@ -57,6 +67,7 @@ vec3 Sample(){
 
 void main() {
     vec3 color = Sample();
+    color = Prefilter(color, u_Threshold, u_Threshold * 0.5);
     float brightness = dot(color, colorKernel);
     if(brightness < u_Threshold){
         color = vec3(0.0);

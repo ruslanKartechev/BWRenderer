@@ -77,8 +77,8 @@ add_library(EngineCore STATIC
         Scripts/ScriptTerrain.h
         Scripts/ScriptCameraControls.cpp
         Scripts/ScriptCameraControls.h
-        gameVegetationConfig.cpp
-        gameVegetationConfig.h
+        GameVegetationConfig.h
+        TextureDefinition.h
 )
 
 target_include_directories(EngineCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Scripts")

@@ -10,7 +10,8 @@ public:
 
     vec2 position;
     vec2 size;
-    float rotation;
+    float rotation = 0.0;
+    float shadeTint = 1.0;
 
     GLuint vao;
     GLuint vbo;

@@ -1,0 +1,113 @@
+
+[Deferred_G_3D]
+name = "Deferred_G_3D"
+path = "Deferred/Deferred_G_3D.shader"
+
+[Deferred_L_3D]
+name = "Deferred_L_3D"
+path = "Deferred/Deferred_L_3D.shader"
+
+[Debug_Albedo]
+name = "Debug_Albedo"
+path = "Deferred/Deferred_L_3D.shader"
+defines = ["DEBUG_ALBEDO"]
+
+[Debug_UV]
+name = "Debug_UV"
+path = "Deferred/Deferred_L_3D.shader"
+defines = ["DEBUG_UVS"]
+
+[Debug_Normals]
+name = "Debug_Normals"
+path = "Deferred/Deferred_L_3D.shader"
+defines = ["DEBUG_NORMALS"]
+
+[Debug_AO]
+name = "Debug_AO"
+path = "Deferred/Deferred_L_3D.shader"
+defines = ["DEBUG_AO"]
+
+[Debug_Roughness]
+name = "Debug_Roughness"
+path = "Deferred/Deferred_L_3D.shader"
+defines = ["DEBUG_ROUGHNESS"]
+
+[Debug_Metallic]
+name = "Debug_Metallic"
+path = "Deferred/Deferred_L_3D.shader"
+defines = ["DEBUG_METALLIC"]
+
+[Direct_Light_Only]
+name = "Direct_Light_Only"
+path = "Deferred/Deferred_L_3D.shader"
+defines = ["DEBUG_DIRECT_LIGHT_ONLY"]
+
+[Additional_Lights_Only]
+name = "Additional_Lights_Only"
+path = "Deferred/Deferred_L_3D.shader"
+defines = ["DEBUG_ADDITIONAL_LIGHT_ONLY"]
+
+
+
+
+[Skybox]
+name = "Skybox"
+path = "Deferred/Skybox.shader"
+
+[ScreenRenderTexture]
+path = "ScreenRenderTexture.shader"
+
+[SSR]
+name = "SSR"
+path = "PostProcess/SSR.shader"
+
+[BloomDownsampleFirstPass]
+name = "BloomDownsampleFirstPass"
+path = "PostProcess/BloomDownsampleFirstPass.shader"
+
+[BloomDownsample]
+name = "BloomDownsample"
+path = "PostProcess/BloomDownsample.shader"
+
+[BloomUpsample]
+name = "BloomUpsample"
+path = "PostProcess/BloomUpsample.shader"
+
+[BloomComposite]
+name = "BloomComposite"
+path = "PostProcess/BloomComposite.shader"
+
+[Terrain_G]
+name = "Terrain_G"
+path = "Deferred/Terrain_G.shader"
+
+[UIQuad]
+name = "UIQuad"
+path = "UIQuad.shader"
+
+[UIQuadSingleChannel]
+name = "UIQuadSingleChannel"
+path = "UIQuadSingleChannel.shader"
+
+[UIQuadBiom]
+name = "UIQuadBiom"
+path = "UIQuadBiom.shader"
+
+[Tree]
+name = "Tree"
+path = "Deferred/Tree.shader"
+
+[Grass_G]
+name = "Grass_G"
+path = "Deferred/Grass_G.shader"
+
+[GrassPlacement]
+name = "GrassPlacement"
+path = "Compute/GrassPlacement.glsl"
+
+
+[Deferred_Emissive]
+name = "Deferred_Emissive"
+path = "Deferred/Deferred_Emissive.shader"
+
+

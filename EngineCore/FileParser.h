@@ -5,12 +5,16 @@
 #include <vector>
 #include <variant>
 #include <unordered_map>
+#include "GraphicsSettings.h"
 #include "FileEntry.h"
 #include "MyTypes.h"
 #include "Material.h"
 #include "toml.hpp"
 #include "TerrainConfig.h"
+#include "GameVegetationConfig.h"
+#include "WindSettings.h"
 
+struct GameVegetationConfig;
 using ParseValue = std::variant<bool, int, float, std::vector<float>, std::string>;
 
 template<class... Ts>
@@ -21,7 +25,7 @@ struct overloaded : Ts... {using Ts::operator()...;};
 class FileParser {
 public:
 
-    //region TODO: REMOVE THIS
+    //region TODO: REMOVE the old custom settings key-valye parser
     void ParseSettings(ProjectSettings& outSettings);
     bool ParseFileKeyValue(const std::string& filepath);
     bool ParseFileList(std::vector<FileEntry>& outList, const std::string& filepath);
@@ -39,18 +43,26 @@ public:
 //endregion
 
 
+    /// Reads the file at given path and copies the content into the given 'outContent' string
     static bool ReadFileContent(const std::string& path, std::string& outContent);
 
-    static bool ParseSettings(const std::string& content, ProjectSettings& outSettings);
 
+    static bool ParseSettings(const std::string& content, ProjectSettings& outSettings);
     static bool ParseGraphicsSettings(const std::string& content, GraphicsSettings& outSettings);
 
-    static bool ParseMaterial(const std::string& content, Material& outMaterial);
+    static bool ParseShaderCompileList(const std::string& content, std::vector<ShaderEntry>& outList);
+    static bool ParseMaterial(const std::string& content, Material& material);
 
-    static bool ParseShaderCompileList(const std::string& content, std::vector<FileEntry>& outList);
-
-#ifdef Game_TerrainConfig
+#ifdef GAME_TERRAIN_CONFIG_H
     static bool ParseTerrainConfig(const std::string& content, TerrainConfig& outConfig);
+#endif
+
+#ifdef GAME_GAMEVEGETATIONCONFIG_H
+    static bool ParseVegetationConfig(const std::string& content, GameVegetationConfig& outConfig);
+#endif
+
+#ifdef GAME_WIND_CONFIG_H
+    static bool ParseWindConfig(const std::string& content, WindSettings& outConfig);
 #endif
 
     static vector4Int ReadVectorIntFromToml(toml::table& table, const char* name);
@@ -79,6 +91,6 @@ private:
     std::unordered_map<std::string, ParseValue> tokens;
 
     static ParseValue ParseValue(std::string_view sv);
-
+    static vector4 ReadTomlVector(toml::array* array);
 
 };

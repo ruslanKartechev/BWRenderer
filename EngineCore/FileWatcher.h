@@ -28,7 +28,7 @@ public:
 
     void WatchShader(Shader& shader);
 
-    void WatchConfigFile(std::string path, void (*updateCallback)(std::string path));
+    void WatchFile(std::string path, void (*updateCallback)(std::string path));
     // Called be the engine main loop from the main thread
     void CheckUpdates();
 

@@ -6,8 +6,8 @@ DevRenderNormals = false
 DevRenderColors = false
 
 [EditorCamera]
-Move_Speed = 3.0
-Rotation_Speed = 4.0
+Move_Speed = 25.0
+Rotation_Speed = 6.0
 FOV = 60
 
 [Window]

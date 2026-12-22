@@ -34,7 +34,7 @@ void FileWatcher::WatchShader(Shader& shader) {
     trackedList.push_back(entry);
 }
 
-void FileWatcher::WatchConfigFile(std::string path, void (*updateCallback)(std::string path)) {
+void FileWatcher::WatchFile(std::string path, void (*updateCallback)(std::string path)) {
 
     auto tv = GetFileTime(path);
     FileWatcherTarget entry{

@@ -1,16 +1,12 @@
 
 GammaCorrectionOn = true
 GammaValue = 2.2
-DEBUG_NORMALS = false
 ShadowsOn = true
 SkyboxOn = true
 ForceSceneColorOverride = true
 
-Ambient_Light_Brightness = 0.04
-Ambient_Light_Color = [255, 255, 255]
-
-Direct_Light_Color = [255, 245, 245]
-Direct_Light_Intensity = 1.5
+Ambient_Light_Color = [0.01, 0.01, 0.01, 0.01] # color + intensity
+Direct_Light_Color = [1.0, 0.87, 0.129, 0.2] # color + intensity
 
 BloomExposure = 0.325
 BloomThreshold = 3.0

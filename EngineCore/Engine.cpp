@@ -13,6 +13,7 @@
 Engine* Engine::self = nullptr;
 
 std::mutex Engine::_mutex = {};
+static const char* MAT_FILE_EXT = ".toml";
 
 
 
@@ -87,7 +88,7 @@ void Engine::InitEngine(std::shared_ptr<ProgramWindow> window) {
     {
         std::cout << "[Engine][Init] GL Building Render Targets" << std::endl;
         GL_BuildRenderTargets(mainWin->width, mainWin->height);
-        GL_InitDefaultMaterials(assetManager);
+        GL_InitDefaultMaterials(assets);
     }
 }
 
@@ -100,15 +101,15 @@ bool Engine::InitialReadAllConfigFiles() {
     fileWatcher.SetGlobalShaderReloadCallback([](std::string name)->void {
             auto* engine = Engine::Self();
             if (engine != nullptr)
-                engine->ReloadShader(name);
+                engine->OnShaderReloaded(name);
         });
 
-    fileWatcher.WatchConfigFile(AssetManager::GetGlobalPath("ProjectSettings.toml"), [](std::string)-> void{
+    fileWatcher.WatchFile(AssetManager::GetGlobalPath("ProjectSettings.toml"), [](std::string)-> void{
         auto* engine = Engine::Self();
         if (engine != nullptr)
             engine->ReloadProjectSettings();
     });
-    fileWatcher.WatchConfigFile(AssetManager::GetGlobalPath("GraphicsSettings.toml"), [](std::string)-> void{
+    fileWatcher.WatchFile(AssetManager::GetGlobalPath("GraphicsSettings.toml"), [](std::string)-> void{
         auto* engine = Engine::Self();
         if (engine != nullptr)
             engine->ReloadGraphicsSettings();
@@ -159,14 +160,41 @@ bool Engine::ReloadGraphicsSettings() {
 }
 
 
-bool Engine::ReloadShader(std::string shaderName) {
-    auto shaderHandle = assetManager.FindShaderByName(shaderName.c_str());
+bool Engine::OnShaderReloaded(std::string shaderName) {
+    auto shaderHandle = assets.FindShaderByName(shaderName.c_str());
     if (shaderHandle.IsEmpty()) {
         return false;
     }
-    auto& shader = assetManager.GetShader(shaderHandle);
+    auto& shader = assets.GetShader(shaderHandle);
+    if (assets.shaders.IsNullItem(shader)) {
+        return false;
+    }
     i32 code = shader.Recompile();
     return code == 0;
+}
+
+
+void Engine::OnMaterialReloaded(const std::string& fullPath) {
+    std::cout << "[Engine] Material Reloaded: " << fullPath << std::endl;
+
+    std::filesystem::path configPath = std::filesystem::path(fullPath);
+    const std::string name = configPath.filename().replace_extension().string();
+    auto handle = assets.FindMaterialByName(name.c_str());
+    if (handle.IsEmpty()) {
+        std::cout << "Failed to find material: " << fullPath << std::endl;
+        return;
+    }
+    Material& material = assets.materials.GetItemRef(handle);
+    if (assets.materials.IsNullItem(material)) {
+        std::cout << "404 material ref" << std::endl;
+        return;
+    }
+    // std::cout << "[Engine] Updating material properties" << std::endl;
+    std::string content{};
+    FileParser::ReadFileContent(configPath.string(), content);
+    FileParser::ParseMaterial(content, material);
+    GL_InitMaterialProperties(material,assets);
+
 }
 
 
@@ -182,29 +210,39 @@ void Engine::SaveGraphicsSettings() const{
 
 
 void Engine::ReassignShaderHandles() {
-    assetManager.shaderDefault3D = assetManager.FindShaderByName("Deferred_G_3D");
-    assetManager.shaderDefault3DLight = assetManager.FindShaderByName("Deferred_L_3D");
-    assetManager.shaderDefault2D = assetManager.FindShaderByName("Default2D");
-    assetManager.shaderDefaultSkybox = assetManager.FindShaderByName("DefaultSkybox");
-    assetManager.shaderScreenRenderTexture = assetManager.FindShaderByName("ScreenRenderTexture");
-    assetManager.shaderTerrain = assetManager.FindShaderByName("Terrain_G");
-    assetManager.shaderUIQuad = assetManager.FindShaderByName("UIQuad");
+    assets.shaderDefault3D = assets.FindShaderByName("Deferred_G_3D");
+    assets.shaderLightingModel = assets.FindShaderByName("Deferred_L_3D");
+    assets.shaderDefault2D = assets.FindShaderByName("Default2D");
+    assets.shaderScreenRenderTexture = assets.FindShaderByName("ScreenRenderTexture");
+    assets.shaderTerrain = assets.FindShaderByName("Terrain_G");
+    assets.shaderUIQuad = assets.FindShaderByName("UIQuad");
 
-    assetManager.shaderSSR = assetManager.FindShaderByName("SSR");
-    assetManager.shaderBloomDownsampleFirst = assetManager.FindShaderByName("BloomDownsampleFirstPass");
-    assetManager.shaderBloomDownsample = assetManager.FindShaderByName("BloomDownsample");
-    assetManager.shaderBloomUpSample = assetManager.FindShaderByName("BloomUpsample");
-    assetManager.shaderBloomComposite = assetManager.FindShaderByName("BloomComposite");
+    assets.shaderDebug_Albedo = assets.FindShaderByName("Debug_Albedo");
+    assets.shaderDebug_UV = assets.FindShaderByName("Debug_UV");
+    assets.shaderDebug_Normals = assets.FindShaderByName("Debug_Normals");
+    assets.shaderDebug_AO = assets.FindShaderByName("Debug_AO");
+    assets.shaderDebug_Roughness = assets.FindShaderByName("Debug_Roughness");
+    assets.shaderDebug_Metallic = assets.FindShaderByName("Debug_Metallic");
+    assets.shaderDirect_Light_Only = assets.FindShaderByName("Direct_Light_Only");
+    assets.shaderAdditional_Lights_Only = assets.FindShaderByName("Additional_Lights_Only");
+
+    assets.shaderSSR = assets.FindShaderByName("SSR");
+    assets.shaderBloomDownsampleFirst = assets.FindShaderByName("BloomDownsampleFirstPass");
+    assets.shaderBloomDownsample = assets.FindShaderByName("BloomDownsample");
+    assets.shaderBloomUpSample = assets.FindShaderByName("BloomUpsample");
+    assets.shaderBloomComposite = assets.FindShaderByName("BloomComposite");
 }
 
 
 
 bool Engine::UpdateShadersList(bool forceAll) {
-    FileParser parser {};
-    std::vector<FileEntry> filesList{};
+    std::vector<ShaderEntry> filesList{};
     filesList.reserve(100);
 
-    bool did = parser.ParseFileList(filesList, AssetManager::GetShadersListPath());
+    std::string fileContent {};
+    fileContent.reserve(1000);
+    FileParser::ReadFileContent(AssetManager::GetShadersListPath(), fileContent);
+    bool did = FileParser::ParseShaderCompileList(fileContent, filesList);
     if (!did) {
         std::cerr << "Failed to parse the config file ((" << std::endl;
         return false;
@@ -214,16 +252,17 @@ bool Engine::UpdateShadersList(bool forceAll) {
     if (forceAll) {
 
         std::cout << "Force recompiling all shaders!" << std::endl;
-        assetManager.shaders.ClearAll();
+        for (auto& item : filesList) {
+            std::cout << item.name << std::endl;
+        }
+        assets.shaders.ClearAll();
         for (auto& entry : filesList) {
-            std::cout << "Parsing: '" << entry.name << "' Path: " << entry.path << std::endl;
-
             Handle h;
-            Shader& shader = assetManager.shaders.GetNewObjectAndHandle(h);
+            Shader& shader = assets.shaders.GetNewObjectAndHandle(h);
+            shader.SetDefines(entry.defines);
             shader.SetNameAndPath(entry.name.c_str(), entry.path.c_str());
-            i32 code = shader.CompileCustomShader();
+            shader.CompileCustomShader();
             fileWatcher.WatchShader(shader);
-            // std::cout << "Compiled ? " << code <<  " Name: " << shader.GetName() << " ShaderID:  " << shader.GetShaderId()<< std::endl;
         }
         ReassignShaderHandles();
     }
@@ -231,11 +270,12 @@ bool Engine::UpdateShadersList(bool forceAll) {
     {
         i32 count = 0;
         for (auto& entry : filesList) {
-            Handle h = assetManager.FindShaderByName(entry.name.c_str());
-            if (h.IsEmpty()) {
+            Handle h = assets.FindShaderByName(entry.name.c_str());
+            if (h.IsEmpty()) { // this is a new shader
                 count++;
                 Handle h;
-                Shader& shader = assetManager.shaders.GetNewObjectAndHandle(h);
+                Shader& shader = assets.shaders.GetNewObjectAndHandle(h);
+                shader.SetDefines(entry.defines);
                 shader.SetNameAndPath(entry.name.c_str(), entry.path.c_str());
                 shader.CompileCustomShader();
                 fileWatcher.WatchShader(shader);
@@ -252,41 +292,41 @@ bool Engine::UpdateShadersList(bool forceAll) {
 }
 
 
-bool Engine::LoadSkybox(Skybox& skybox, const std::string& textureName, bool setAsDefaultSkybox) {
-    Texture& texture = assetManager.GetNewTextureObject(skybox.textureHandle);
-    bool didLoad = AssetManager::LoadCubemapSeparateAs6Texture(texture, textureName, 0);
-    if (didLoad == false) {
-        PRINT_ERROR("[ERROR] FAILED TO LOAD");
-        assetManager.textures.FreeHandle(skybox.textureHandle);
-        return false;
-    }
-    texture.name = textureName;
-    texture.pixelFormat = Texture::TEX_FORMAT_CUBEMAP;
+bool Engine::LoadSkybox(Skybox& skybox, const std::string& materialName, bool setAsDefaultSkybox) {
 
-    Material& material = assetManager.materials.GetNewObjectAndHandle(skybox.renderData.hMaterial);
-    material.texturesDefinitions.clear();
-    material.SetTextureDefinition(ID_SKYBOX_CUBEMAP, skybox.textureHandle, 0);
-    material.shaderName = ID_SKYBOX_SHADER_NAME;
-    material.shaderHandle = assetManager.shaderDefaultSkybox;
-    material.SetFloatDefinition(ID_SKYBOX_BRIGHTNESS, 1.0);
-    if (setAsDefaultSkybox) {
-        assetManager.skyboxTexture = skybox.textureHandle;
-    }
-    GL_AllocateGraphicsSkybox(skybox.renderData);
-    GL_InitMaterialProperties(material, assetManager);
+    GL_AllocateGraphicsSkybox(skybox.mesh);
+    skybox.mesh.hMaterial = LoadAndTrackMaterial(materialName.c_str());
+
+    // Texture& texture = assets.GetNewTextureObject(skybox.hTexture);
+    // bool didLoad = AssetManager::LoadCubemapSeparateAs6Texture(texture, materialName, 0);
+    // if (didLoad == false) {
+    //     PRINT_ERROR("[ERROR] FAILED TO LOAD");
+    //     assets.textures.FreeHandle(skybox.hTexture);
+    //     return false;
+    // }
+    // texture.name = materialName;
+    // texture.pixelFormat = Texture::TEX_FORMAT_CUBEMAP_RGB8;
+
+    // Material& material = assets.materials.GetNewObjectAndHandle(skybox.mesh.hMaterial);
+    // material.textureHandleDefinition.clear();
+    // material.SetTextureDefinitionHandle(ID_SKYBOX_CUBEMAP, skybox.hTexture, 0);
+    // material.shaderName = Shader_Skybox;
+    // material.shaderHandle = assets.shaderDefaultSkybox;
+    // material.SetFloatDefinition(ID_SKYBOX_BRIGHTNESS, 1.0);
+    // GL_InitMaterialProperties(material, assets);
     return true;
 }
 
 
 
 void Engine::LoadDefaultTextures() {
-    AssetManager& assets = assetManager;
-    assets.CreateDefaultWhiteTexture();
-    assets.CreateDefaultNormalMap();
+    CreateDefaultWhiteTexture();
+    CreateDefaultNormalMap();
+    CreateDefaultORM();
 }
 
+
 void Engine::LoadDefaultMeshes() {
-    auto& assets = assetManager;
     {
         Mesh& mesh = assets.meshes.GetNewObjectAndHandle(assets.meshCube);
         Mesh_DefaultCube(mesh);
@@ -331,10 +371,14 @@ void Engine::LoadDefaultMeshes() {
 
 
 void Engine::InitLights() {
-    SET_VEC3(scene.ambientLightColor, 0.025, 0.025, 0.025);
-    SET_VEC3(scene.mainLight.color, 1.0, 1.0, 1.0);
-    scene.mainLight.intensity = 1.0;
-    scene.mainLight.lightType = ELightType::Directional;
+
+    if (scene.sunLights.empty()) {
+        scene.sunLights.emplace_back(SunLight());
+    }
+    scene.sunLights[0].light.colorIntensity = vector4(1.0,1.0,1.0,1.0);
+
+    const f32 ambient = 0.01;
+    SET_VEC4(scene.ambientLightColor, ambient,ambient,ambient,ambient);
 }
 
 void Engine::InitCamera() {
@@ -342,6 +386,332 @@ void Engine::InitCamera() {
     Transform& cameraTransform = scene.transforms.GetNewObjectAndHandle(camera.transformHandle);
     Transform_Init(cameraTransform);
 }
+
+
+
+
+//region Material
+void Engine::TrackMaterial(Material& material) {
+    if (material.name.empty()) {
+        std::cout << "can't Track material with empty name" << std::endl;
+        return;
+    }
+    fileWatcher.WatchFile(AssetManager::GetGlobalPathMaterial(material.name + MAT_FILE_EXT), [](std::string path)->void{
+        auto engine = Engine::Self();
+        if (engine == nullptr) {
+            return;
+        }
+        engine->OnMaterialReloaded(path);
+    });
+}
+
+
+void Engine::TrackMaterialHandle(MaterialHandle handle) {
+    auto& mat = assets.materials.GetItemRef(handle);
+    if (assets.materials.IsNullItem(mat)) {
+        return;
+    }
+    TrackMaterial(mat);
+}
+
+
+void Engine::TrackMaterialName(std::string materialName) {
+    Handle handle = assets.FindMaterialByName(materialName.c_str());
+    auto& mat = assets.materials.GetItemRef(handle);
+    if (assets.materials.IsNullItem(mat)) {
+        return;
+    }
+    TrackMaterial(mat);
+}
+
+
+
+Handle Engine::LoadAndTrackMaterial(const char* matName) {
+    Handle h{};
+    Material& mat = assets.materials.GetNewObjectAndHandle(h);
+    if (assets.materials.IsNullItem(mat)) {
+        return {0,0};
+    }
+    mat.name = matName;
+    ReloadMaterial(mat);
+    TrackMaterial(mat);
+    return h;
+}
+
+
+TextureHandle Engine::GetDefaultTextureHandle(const std::string& str) const {
+    if (iequals(str, ID_ORM_MAP)) {
+        return assets.defaultORMTexture;
+    }
+    if (iequals(str, ID_NORMAL_MAP)) {
+        return assets.defaultNormalTexture;
+    }
+    return assets.defaultWhiteTexture;
+}
+
+
+
+
+void Engine::VerifyLightingModelMandatoryProperties(Material& material) const {
+    if (material.shaderHandle.IsEmpty()) {
+        std::cout << "[Engine] VerifyLightingModelMandatoryProperties shader is empty!" <<std::endl;
+        return;
+    }
+    if (material.shaderHandle == assets.shaderDefault3D) {
+        // std::cout << "[Engine] -- Settings default value for maps!!" << std::endl;
+        material.AddTextureDefinitionIfNone(ID_BASE_MAP, assets.defaultWhiteTexture, 0);
+        material.AddTextureDefinitionIfNone(ID_NORMAL_MAP, assets.defaultNormalTexture, 1);
+        material.AddTextureDefinitionIfNone(ID_ORM_MAP, assets.defaultORMTexture, 2);
+    }
+}
+
+Handle Engine::CreateORMTexture() {
+    Handle h {};
+    auto& tex = assets.textures.GetNewObjectAndHandle(h);
+    tex.pixelFormat = Texture::TEX_FORMAT_LINEAR_RGB8;
+    tex.name = ID_ORM_MAP;
+    return h;
+}
+
+void Engine::ReloadMaterial(Material& material) {
+    if (material.name.empty()) {
+        std::cerr << "Can't reload material with empty name!" << std::endl;
+        return;
+    }
+
+    std::filesystem::path sp = std::filesystem::path(AssetManager::GetGlobalPathMaterial(material.name + MAT_FILE_EXT));
+    std::string content{};
+    bool didRead = FileParser::ReadFileContent(sp.string(), content);
+    if (!didRead) {
+        std::cerr << "Failed to read material" << std::endl;
+        return;
+    }
+    bool didParse = FileParser::ParseMaterial(content, material);
+    if (!didParse) {
+        std::cerr << "Failed to parse the material" << std::endl;
+        return;
+    }
+    std::cout << "\n\n\n[Engine]Reloading material " << material.name << std::endl;
+    if (material.shaderHandle.IsEmpty()) {
+        material.shaderHandle = assets.FindShaderByName(material.shaderName.c_str());
+    }
+
+//region Trying to load missing textures
+    for (auto& texDef : material.textureRawDefinitions) {
+        // Texture Array 2D
+        if (!texDef.arrayPaths.empty())
+        {
+            auto foundHandle = assets.FindTextureByName(texDef.propertyName.c_str());
+            if (!foundHandle.IsEmpty()) {
+                continue;
+            }
+            Handle newHandle{};
+            Texture& texture = assets.textures.GetNewObjectAndHandle(newHandle);
+            if (assets.textures.IsNullItem(texture)) {
+                break;
+            }
+            texture.name = texDef.propertyName;
+            AssetManager::LoadTextureArray(texture, texDef.arrayPaths, texDef.format, 8.0f, true);
+        }
+        // Plane 2D Texture
+        else if (!texDef.path.empty())
+        {
+            auto path = std::filesystem::path(texDef.path);
+            auto name = path.filename().replace_extension().string();
+            TextureHandle foundHandle = assets.FindTextureByName(name.c_str());
+            if (!foundHandle.IsEmpty()) // texture found
+                continue;
+            if (!path.has_extension())
+                continue;
+
+            TextureHandle newHandle {};
+            Texture& texture = assets.textures.GetNewObjectAndHandle(newHandle);
+            if (assets.textures.IsNullItem(texture)) {
+                break;
+            }
+            texture.name = name;
+            AssetManager::LoadTextureOfFormatAtPath(texture, path, texDef.format, false);
+        }
+        // Empty path or name
+        else
+        {
+        }
+    }
+//endregion
+
+
+//region Copying Raw definitions to Handle definitions
+    for (auto i = 0; i < material.textureRawDefinitions.size(); i++)
+    {
+        const auto& deff = material.textureRawDefinitions[i];
+        TextureHandle tHandle {0,0};
+        if (!deff.arrayPaths.empty()) {
+            tHandle = assets.FindTextureByName(deff.propertyName.c_str());
+        }
+        else {
+            if (!deff.path.empty()) {
+                tHandle = assets.FindTextureByName(deff.path.filename().replace_extension().string().c_str());
+            }
+        }
+        if (tHandle.IsEmpty()) {
+            // std::cout<<"\t\t Empty ((: "<<deff.propertyName<<std::endl;
+            tHandle.Copy(GetDefaultTextureHandle(deff.propertyName));
+        }
+        else {
+            // std::cout<<"\t\t Found Texture: "<<deff.propertyName<<" ("<<tHandle.index<<", "<<tHandle.generation<<")"<<std::endl;
+        }
+        material.AddTextureDefinitionIfNone(deff.propertyName, tHandle, deff.binding);
+        material.textures.emplace_back(deff.binding, HandleBindingPair(tHandle, deff.binding));
+    }
+//endregion
+
+
+//region Combine 3-AO,Rough,Metallic into a single ORM texture if needed
+    bool hasORMTexture = material.ContainsTextureDefinition(ID_ORM_MAP);
+    if (!hasORMTexture) {
+        bool createdORM = false;
+        Handle texOrm {};
+        for (auto& deff : material.textureHandleDefinition) {
+            if (deff.first == ID_AO_MAP) {
+                if (!createdORM) {
+                    createdORM = true;
+                    texOrm = CreateORMTexture();
+                }
+                Texture& srcTexture = assets.textures.GetItemRef(deff.second.assetHandle);
+                Texture& ormTexture = assets.textures.GetItemRef(texOrm);
+                ormTexture.SetAOChannel(srcTexture);
+            }
+            else if (deff.first == ID_ROUGHNESS_MAP) {
+                if (!createdORM) {
+                    createdORM = true;
+                    texOrm = CreateORMTexture();
+                }
+                Texture& srcTexture = assets.textures.GetItemRef(deff.second.assetHandle);
+                Texture& ormTexture = assets.textures.GetItemRef(texOrm);
+                ormTexture.SetRoughnessChannel(srcTexture);
+            }
+            else if (deff.first == ID_METALLIC_MAP) {
+                if (!createdORM) {
+                    createdORM = true;
+                    texOrm = CreateORMTexture();
+                }
+                Texture& srcTexture = assets.textures.GetItemRef(deff.second.assetHandle);
+                Texture& ormTexture = assets.textures.GetItemRef(texOrm);
+                ormTexture.SetMetallicChannel(srcTexture);
+            }
+        }
+        if (createdORM) {
+            material.AddTextureDefinitionIfNone(ID_ORM_MAP, texOrm, BINDING_ORM_TEXTURE);
+            material.textures.emplace_back(BINDING_ORM_TEXTURE, HandleBindingPair(texOrm, BINDING_ORM_TEXTURE));
+        }
+
+    }
+    //endregion
+
+
+    for (auto& texHandles : material.textureHandleDefinition) {
+        if (texHandles.second.assetHandle.IsEmpty()) {
+            continue;
+        }
+        auto& texture = assets.textures.GetItemRef(texHandles.second.assetHandle);
+        if (!texture.isUploaded) {
+            std::cout<<"+ uploading + " << texture.name <<std::endl;
+            texture.ReuploadTextureToGL(true);
+        }
+    }
+
+    material.textureRawDefinitions.clear();
+    VerifyLightingModelMandatoryProperties(material);
+    GL_InitMaterialProperties(material, assets);
+}
+
+
+void Engine::ReloadMaterial(MaterialHandle handle) {
+    if (handle.IsEmpty()) {
+        return;
+    }
+    auto& mat = assets.materials.GetItemRef(handle);
+    if (assets.materials.IsNullItem(mat)) {
+        std::cerr << "Failed to find material" << std::endl;
+        return;
+    }
+    ReloadMaterial(mat);
+}
+
+
+void Engine::ReloadMaterial(std::string materialName) {
+    auto handle = assets.FindMaterialByName(materialName.c_str());
+    if (handle.IsEmpty()) {
+        std::cerr << "Failed to find material" << std::endl;
+        return;
+    }
+    auto& mat = assets.materials.GetItemRef(handle);
+    if (assets.materials.IsNullItem(mat)) {
+        return;
+    }
+    ReloadMaterial(mat);
+}
+
+//endregion
+
+
+
+//region Defaults
+void Engine::CreateDefaultNormalMap() {
+    constexpr i32 dimensions = 4;
+    Texture& texture = assets.GetNewTextureObject(assets.defaultNormalTexture);
+    texture.GenerateDefaultNormalTexture(dimensions, 3, true);
+    texture.name = TEX_NAME_DEFAULT_NORMAL;
+}
+
+void Engine::CreateDefaultWhiteTexture() {
+    constexpr i32 dimensions = 4;
+    Texture& texture = assets.GetNewTextureObject(assets.defaultWhiteTexture);
+    texture.GenerateDefaultWhiteTexture(dimensions, true);
+    texture.name = TEX_NAME_DEFAULT_WHITE;
+}
+void Engine::CreateDefaultORM() {
+    constexpr i32 dimensions = 4;
+    Texture& texture = assets.GetNewTextureObject(assets.defaultORMTexture);
+    texture.GenerateDefaultORMTexture(dimensions, true);
+    texture.name = TEX_NAME_DEFAULT_ORM;
+}
+//endregion
+
+
+
+//region Parsing
+bool Engine::ReadAndParseTerrainConfig(const std::string& path) {
+    std::string content {};
+    bool didRead = FileParser::ReadFileContent(path, content);
+    if (!didRead) {
+        return false;
+    }
+    auto& config = scene.terrain.config;
+    bool didParse = FileParser::ParseTerrainConfig(content, config);
+    if (!didParse) {
+        return false;
+    }
+    return true;
+}
+
+
+bool Engine::ReadAndParseWindConfig(const std::string& path) {
+    std::string content {};
+    bool didRead = FileParser::ReadFileContent(path, content);
+    if (!didRead) {
+        return false;
+    }
+    WindSettings& config = scene.windSettings;
+    bool didParse = FileParser::ParseWindConfig(content, config);
+    if (!didParse) {
+        return false;
+    }
+    return true;
+}
+
+
+//endregion
 
 
 
@@ -436,6 +806,13 @@ void Engine::RunSingleLoop() {
 
     ScriptsUpdate();
     UpdateSceneTransforms(scene);
+    if (graphicsSettings.ForceSceneColorOverride)
+    {
+        CopyVector4IntoGLM4(graphicsSettings.Ambient_Light_Color, scene.ambientLightColor);
+        if (!scene.sunLights.empty()) {
+            scene.sunLights[0].light.colorIntensity = graphicsSettings.Direct_Light_Color;
+        }
+    }
     GL_RenderScene(*this);
 
     EndFrame();
@@ -465,8 +842,8 @@ void Engine::LogProjectSettings(ProjectSettings& settings) const{
 void Engine::LogGraphicsSettings(GraphicsSettings& settings) const{
 
     std::stringstream os;
-    os << "Ambient_Light_Brightness: " << settings.Ambient_Light_Brightness << std::endl;
-    os << "Direct_Light_Intensity: " << settings.Direct_Light_Intensity << std::endl;
+    os << "Ambient_Light_Brightness: " << settings.Ambient_Light_Color.w << std::endl;
+    os << "Direct_Light_Intensity: " << settings.Direct_Light_Color.w << std::endl;
     os << "GammaValue: " << settings.GammaValue << std::endl;
     os << "ShadowsOn: " << settings.ShadowsOn << std::endl;
     os << "SkyboxOn: " << settings.SkyboxOn << std::endl;

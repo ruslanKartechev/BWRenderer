@@ -8,6 +8,7 @@ Transform& GameScene::GetCameraTransform() {
     return transforms.GetItemRef(camera.transformHandle);
 }
 
+
 Transform& GameScene::GetTransformForObject(Handle& objectHandle) {
     RenderObject& obj = renderObjects.GetItemRef(objectHandle);
     return transforms.GetItemRef(obj.hTransform);
@@ -39,7 +40,7 @@ ObjectHandle GameScene::NewObject_SingleSubMesh(const char *name,
     RenderObject& obj = renderObjects.GetNewObjectAndHandle(hObj);
     obj.hTransform = handleTransform;
     obj.AppendNewMeshAndShader(hMesh, hMaterial);
-    GL_AllocateGraphicsForObject(obj, Engine::Self()->assetManager);
+    GL_AllocateGraphicsForObject(obj, Engine::Self()->assets);
 
     obj.SetName(name);
     return hObj;
@@ -66,7 +67,7 @@ ObjectHandle GameScene::NewObject_SingleSubMesh(const char *name,
     RenderObject& obj = renderObjects.GetNewObjectAndHandle(hObj);
     obj.hTransform = handleTransform;
     obj.AppendNewMeshAndShader(hMesh, hMaterial);
-    GL_AllocateGraphicsForObject(obj, Engine::Self()->assetManager);
+    GL_AllocateGraphicsForObject(obj, Engine::Self()->assets);
 
     obj.SetName(name);
     return hObj;

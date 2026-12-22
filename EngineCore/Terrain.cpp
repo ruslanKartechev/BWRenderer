@@ -116,7 +116,7 @@ static i32 ClampCircle(i32 input, i32 low, i32 high) {
 }
 
 
-f32 Terrain::GetHeightAt(f32 localX, f32 localZ) {
+f32 Terrain::SampleHeight(f32 localX, f32 localZ) const{
     if (heightData.data.empty()) {
         return 0.0f;
     }
@@ -129,11 +129,7 @@ f32 Terrain::GetHeightAt(f32 localX, f32 localZ) {
         std::cerr << "index  (" << idx << ")  out of range: (0, " << heightData.data.size() << std::endl;
     }
     idx = ClampCircle(idx, 0, heightData.data.size());
-
-    f32 h = heightData.data[idx];
-    h = pow(h * config.heightScale, HeightPower) - pow(0.5 * config.heightScale, HeightPower);
-    // printf("Position Local (%f, %f)  INDEX %d   H: %f\n", localX, localZ, idx, h);
-    return h;
+    return heightData.data[idx] * config.heightScale;
 }
 
 

@@ -1,0 +1,36 @@
+Shader = "Grass_G"
+PassCameraPosition = true
+PassTime = true
+WriteDepth = true
+RenderMode = 0 # Opaque
+
+[Textures]
+[Textures._WindMap]
+name = "proc_wind_map"
+binding = 0
+
+[Textures._NORMALS_ATLAS]
+name = "proc_flower_normal_map"
+binding = 1
+
+[Textures._COLOR_MAP]
+name = "flower_color_atlas.png"
+binding = 2
+
+[Textures._COLOR_MAP_GRASS]
+name = "grass_color_atlas.png"
+binding = 3
+
+
+
+[Vectors]
+WIND_CONFIG = [-1.6, 128, 0.2, 0.9] # Angle(Radians), WorldSizeTiling, WindScrollSpeed, StrengthMultiplier
+WIND_OFFSETS = [-10, 20, 0.4, 1.0] # Offset_1,  Offset_2, LerpMin, LerpMax
+HEIGHT_SETTINGS = [1.2, 1.4, 0.65, 0.6] # GrassBaseHeight, FlowerBaseHeight, FLOWER_WIND_MULT, RotationVariation
+THICKING_SETTINGS = [0.85, 1.2, 15, 0] # EDGE_THICKEN_STRENGTH, EDGE_THICKEN_POWER, IndividualBendingOffsetMultiplier
+
+[Floats]
+_ROUGHNESS = 0.087
+#EDGE-ON-THICKENING
+EDGE_THICKEN_STRENGTH = 0.85
+EDGE_THICKEN_POWER = 1.2

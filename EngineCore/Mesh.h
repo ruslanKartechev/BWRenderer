@@ -59,6 +59,7 @@ void Mesh_Clear(Mesh& mesh);
 void Mesh_DefaultCutCone(Mesh& mesh);
 
 
-CombinedMeshIndexPair Mesh_AddIntoCombined(CombinedMesh& uberMesh, Mesh& addedMesh);
+CombinedMeshIndexPair Mesh_AddIntoCombined(CombinedMesh& uberMesh,
+ const Mesh& addedMesh);
 
 

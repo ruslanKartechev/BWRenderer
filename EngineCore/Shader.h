@@ -1,8 +1,11 @@
 #pragma once
 #include <string>
 #include <cglm/cglm.h>
-#include "MyTypes.h"
 #include <filesystem>
+#include <vector>
+#include "MyTypes.h"
+#include "vector4.h"
+
 
 class Shader {
 public:
@@ -52,8 +55,8 @@ public:
 
 
     [[nodiscard]] u32 GetShaderId() const;
-    [[nodiscard]] bool IsCompiled() const;
-    [[nodiscard]] bool GetAcceptsLighting() const;
+    bool IsCompiled() const;
+    bool GetAcceptsLighting() const;
     void SetAcceptsLighting(bool value);
 
     // Utility Uniform Setters
@@ -66,10 +69,18 @@ public:
     void SetVec3(const std::string& name, const vec3 v) const;
     void SetVec4(const std::string& name, const vec4 v) const;
     void SetMat4(const std::string& name, const mat4 m) const;
+    void SetVector4(const std::string& name, const vector4& v) const;
+
 
     void SetTexture(const std::string& name, i32 textureID) const;
 
     bool IsCompute() const;
+
+    void SetDefines(const std::vector<std::string>& defines);
+    void AddDefine(const std::string& define);
+    void ClearDefines();
+
+    [[nodiscard]] const std::vector<std::string>& GetDefines() const;
 
 private:
     // Helper function to check compilation/linking errors
@@ -79,6 +90,7 @@ private:
 
     static i32 CompileVertexAndFragmentGLSL(u32& newId, const std::string& vertexCode, const std::string& fragmentCode);
     static i32 CompileComputeGLSL(u32& newId, const std::string& code);
+    static void InjectDefines(std::string& glslCode, const std::vector<std::string>& defines);
 
 
     std::string m_name;
@@ -90,4 +102,6 @@ private:
     bool m_isCompute {false};
 
     u32 m_ShaderID = 0;
+
+    std::vector<std::string> m_defines;
 };

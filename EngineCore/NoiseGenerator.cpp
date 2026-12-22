@@ -4,13 +4,11 @@
 #include <cmath>
 #include "Utils.h"
 
-#define DEBUG_SLOPE_TEXTURE
-#define MAX_PRIME_IDX 10
-
-
+static constexpr i32 TERRAIN_NOISE_TYPE = TerrainHeightData::TYPE_MINECRAFT;
 static constexpr f64 PI = 3.1415927;
 static constexpr f32 TWO_PI = 6.28318530718f;
 
+#define MAX_PRIME_IDX 10
 static int primes[MAX_PRIME_IDX][3] = {
     { 995615039, 600173719, 701464987 },
     { 831731269, 162318869, 136250887 },
@@ -25,6 +23,8 @@ static int primes[MAX_PRIME_IDX][3] = {
 };
 
 
+
+//region General Random values And Interpolation
 static f64 Noise(int i, int x, int y) {
     int n = x + y * 57;
     n = (n << 13) ^ n;
@@ -42,31 +42,66 @@ static f64 SmoothedNoise(int i, int x, int y) {
     return corners + sides + center;
 }
 
-
 // cosine interpolation
-static f64 Interpolate(f64 a, f64 b, f64 x) {
+static f64 CosInterpolate(f64 a, f64 b, f64 x) {
     f64 f = (1 - cos(x * PI)) * 0.5;
     return  a * (1 - f) + b * f;
 }
 
-
-static f64 Interpolate2DNoise(i32 i, f64 x, f64 y) {
+static f64 SmoothNoise4Tap(i32 i, f64 x, f64 y) {
     i32 integer_X = (i32)std::floor(x);
     f64 fractional_X = x - integer_X;
     i32 integer_Y = (i32)std::floor(y);
     f64 fractional_Y = y - integer_Y;
 
-    f64 v1 = SmoothedNoise(i, integer_X, integer_Y);
-    f64 v2 = SmoothedNoise(i, integer_X + 1, integer_Y);
-    f64 v3 = SmoothedNoise(i, integer_X, integer_Y + 1);
+    f64 v1 = SmoothedNoise(i, integer_X + 0, integer_Y + 0);
+    f64 v2 = SmoothedNoise(i, integer_X + 1, integer_Y + 0);
+    f64 v3 = SmoothedNoise(i, integer_X + 0, integer_Y + 1);
     f64 v4 = SmoothedNoise(i, integer_X + 1, integer_Y + 1);
 
-    f64 i1 = Interpolate(v1, v2, fractional_X);
-    f64 i2 = Interpolate(v3, v4, fractional_X);
-    return Interpolate(i1, i2, fractional_Y);
+    f64 i1 = CosInterpolate(v1, v2, fractional_X);
+    f64 i2 = CosInterpolate(v3, v4, fractional_X);
+    return CosInterpolate(i1, i2, fractional_Y);
+}
+//endregion
+
+
+
+
+//region Wind Noise
+
+f32 NoiseGenerator::SineWindValue(const std::vector<WindWave>& waves, f32 x, f32 y) {
+    f32 val = 0.0f;
+    f32 total = 0.0f;
+    for (const auto& w : waves) {
+        f32 len = std::sqrt(w.dirX * w.dirX + w.dirY * w.dirY);
+        f32 dx = w.dirX / len;
+        f32 dy = w.dirY / len;
+        f32 value = std::sin((x * dx + y * dy) * w.frequency + w.phase);
+        val += value * w.amplitude;
+        total += w.amplitude;
+    }
+    return val / total;
 }
 
-f32 NoiseGenerator::TiledWindValue(i32 x, i32 y, i32 width, i32 height, std::vector<TilingWave>& waves) {
+void NoiseGenerator::GenerateTilingWindMap(
+        vector2Int textureSize,
+        Texture& texture,
+        const std::vector<TilingWave>& waves)
+{
+    texture.FreeData();
+    texture.SetSize(textureSize.x, textureSize.y);
+    f32* dataPtr = new f32[textureSize.x * textureSize.y];
+    i32 hi = 0;
+    for (i32 y = 0; y < textureSize.y; y++) {
+        for (i32 x = 0; x < textureSize.x; x++) {
+            dataPtr[hi++] = TiledWindValue(x, y, textureSize.x, textureSize.y, waves);
+        }
+    }
+    texture.SetSingleChannelFloatDataOfFormat(dataPtr, textureSize.x, textureSize.y, Texture::TEX_FORMAT_R32);
+}
+
+f32 NoiseGenerator::TiledWindValue(i32 x, i32 y, i32 width, i32 height, const std::vector<TilingWave>& waves) {
     f32 u = (f32)x / (f32)width;
     f32 v = (f32)y / (f32)height;
 
@@ -82,39 +117,8 @@ f32 NoiseGenerator::TiledWindValue(i32 x, i32 y, i32 width, i32 height, std::vec
 }
 
 
-f32 NoiseGenerator::SineWindValue(std::vector<WindWave>& waves, f32 x, f32 y) {
-    f32 val = 0.0f;
-    f32 total = 0.0f;
-    for (const auto& w : waves) {
-        f32 len = std::sqrt(w.dirX * w.dirX + w.dirY * w.dirY);
-        f32 dx = w.dirX / len;
-        f32 dy = w.dirY / len;
-        f32 value = std::sin((x * dx + y * dy) * w.frequency + w.phase);
-        val += value * w.amplitude;
-        total += w.amplitude;
-    }
-    return val / total;
-}
-
-void NoiseGenerator::GenerateTilingWindMap(i32 worldSizeX, i32 worldSizeY, Texture& texture, std::vector<TilingWave>& waves){
+void NoiseGenerator::GenerateWindMap(Texture& texture, const std::vector<WindWave>& waves) {
     texture.FreeData();
-    texture.SetPixelFormat(Texture::TEX_FORMAT_R32);
-    imax size = texture.height * texture.width;
-    f32* dataPtr = new f32[size];
-    i32 hi = 0;
-    for (i32 y = 0; y < texture.height; y++) {
-        for (i32 x = 0; x < texture.width; x++) {
-            dataPtr[hi++] = TiledWindValue(x, y, worldSizeX, worldSizeY, waves);
-        }
-    }
-    texture.SetFloatDataPtr(dataPtr);
-
-}
-
-
-void NoiseGenerator::GenerateWindMap(Texture& texture, std::vector<WindWave>& waves) {
-    texture.FreeData();
-    texture.SetPixelFormat(Texture::TEX_FORMAT_R32);
     imax size = texture.height * texture.width;
     f32* dataPtr = new f32[size];
     i32 hi = 0;
@@ -123,9 +127,15 @@ void NoiseGenerator::GenerateWindMap(Texture& texture, std::vector<WindWave>& wa
             dataPtr[hi++] = SineWindValue(waves, x, y);
         }
     }
-    texture.SetFloatDataPtr(dataPtr);
+    texture.SetSingleChannelFloatDataOfFormat(dataPtr, texture.width, texture.height, Texture::TEX_FORMAT_R32);
 }
 
+//endregion
+
+
+
+
+// region General Noise
 NoiseGrad NoiseGenerator::NoiseWithDerivatives(i32 primeIndexOffset, f64 x, f64 y) {
     NoiseGrad output = {};
     i32 ix = (int)std::floor(x);
@@ -158,7 +168,6 @@ NoiseGrad NoiseGenerator::NoiseWithDerivatives(i32 primeIndexOffset, f64 x, f64 
 }
 
 
-
 f64 NoiseGenerator::RidgedNoise_2D(i32 primeIdx, f32 persistence, f64 x, f64 y, i32 octaves) {
     f64 total = 0;
     f64 frequency = pow(2, octaves);
@@ -168,7 +177,7 @@ f64 NoiseGenerator::RidgedNoise_2D(i32 primeIdx, f32 persistence, f64 x, f64 y, 
     f64 maxAmp = 0.0;
     for (int i = 0; i < octaves; ++i) {
         frequency /= 2;
-        f64 n = Interpolate2DNoise((primeIdx + i) % MAX_PRIME_IDX, x / frequency, y / frequency);
+        f64 n = SmoothNoise4Tap((primeIdx + i) % MAX_PRIME_IDX, x / frequency, y / frequency);
         n = 1.0 - std::abs(n);
         n *= n;
         total += n * amplitude * weight;
@@ -177,7 +186,6 @@ f64 NoiseGenerator::RidgedNoise_2D(i32 primeIdx, f32 persistence, f64 x, f64 y, 
         amplitude *= persistence;
         weight = std::clamp(n, 0.0, 1.0);
     }
-
     return total / maxAmp;
 }
 
@@ -188,7 +196,7 @@ f64 NoiseGenerator::ValueNoise_2D(i32 primeIdx, f32 persistence, f64 x, f64 y, i
     f64 frequency = 256.0f;
     for (int i = 0; i < octaves; ++i) {
         amplitude *= persistence;
-        total += Interpolate2DNoise((primeIdx + i) % MAX_PRIME_IDX, x / frequency, y / frequency) * amplitude;
+        total += SmoothNoise4Tap((primeIdx + i) % MAX_PRIME_IDX, x / frequency, y / frequency) * amplitude;
         frequency /= 2.0f;
     }
     return total;
@@ -225,15 +233,20 @@ HeightSlopePair NoiseGenerator::GradientNoise2D(i32 primeIdx, f32 persistence, f
 }
 
 
-// TODO: COMPLETE THIS AND TRY THIS METHOD LATER
-f64 NoiseGenerator::LayerNoise2D(i32 primeIdx, f32 persistence, f64 x, f64 y, std::vector<TerrainNoiseLayer>& layers) {
+f64 NoiseGenerator::LayerNoise2D(i32 primeIdx, f64 x, f64 y, std::vector<NoiseLayer>& layers) {
     f64 total = 0;
     imax size = layers.size();
     for (imax i = 0; i < size; i++) {
-        total += Interpolate2DNoise((primeIdx + (i32)i) % MAX_PRIME_IDX, x / layers[i].frequency, y / layers[i].frequency) * layers[i].amplitude;
+        float w = layers[i].frequency;
+        float shift = layers[i].weight;
+        total += SmoothNoise4Tap(primeIdx, (x+shift) * w, (y+shift) * w) * layers[i].amplitude;
     }
     return total;
 }
+//endregion
+
+
+
 
 
 bool NoiseGenerator::GenerateTerrainHeightMap(TerrainHeightData& data, TerrainConfig& config) {
@@ -242,11 +255,12 @@ bool NoiseGenerator::GenerateTerrainHeightMap(TerrainHeightData& data, TerrainCo
         return false;
     }
     data.data.clear();
-    i32 arrayLen = data.sizeY * data.sizeX;
-    data.data.resize(arrayLen, 0);
-    data.slopes.resize(arrayLen, 0);
-    // data.sourceCenterX = 0;
-    // data.sourceCenterY = 0;
+    const i32 arrayLen = data.sizeY * data.sizeX;
+    data.data.assign(arrayLen, 0.0f);
+    data.slopes.assign(arrayLen, 0.0f);
+    data.erosion.assign(arrayLen, 0.0f);
+    data.riverMask.assign(arrayLen, 0.0f);
+
     GenerateHeightForCoordinatesInRange(data, config, data.windowMinX, data.windowMaxX, data.windowMinY, data.windowMaxY);
     data.isGenerated = true;
     return true;
@@ -254,10 +268,9 @@ bool NoiseGenerator::GenerateTerrainHeightMap(TerrainHeightData& data, TerrainCo
 
 
 void NoiseGenerator::GenerateHeightForCoordinatesInRange(TerrainHeightData& hData, TerrainConfig& config,
-    int xMin, int xMax, int yMin, int yMax)
+    int xMin, int xMax, int yMin, int yMax){
 
-{
-    switch (hData.noiseType) {
+    switch (TERRAIN_NOISE_TYPE) {
         // simplest
         case TerrainHeightData::TYPE_PERLIN_SIMPLE: {
             for (i32 y = yMin; y <= yMax; y++) {
@@ -309,8 +322,25 @@ void NoiseGenerator::GenerateHeightForCoordinatesInRange(TerrainHeightData& hDat
             }
             break;
         }
-        // TODO: reimplement correctly
+
         case TerrainHeightData::TYPE_PERLIN_LAYERED: {
+            // std:: cout << "  ---  Layers count:   " << config.noiseLayers.size() << "   ---   " << std::endl;
+            f64 maxHeight = 1.0;
+            for (auto& layer : config.terrainHeightNoiseLayers) {
+                if (abs(layer.amplitude) >= maxHeight)
+                    maxHeight = abs(layer.amplitude);
+                // maxHeight += abs(layer.amplitude);
+            }
+
+            for (i32 y = yMin; y <= yMax; y++) {
+                i32 bufferY = TrueMod(y, hData.sizeY);
+                i32 startIdx = bufferY * hData.sizeX;
+                for (i32 x = xMin; x <= xMax; x++) {
+                    i32 bufferX = TrueMod(x, hData.sizeX);
+                    hData.data[startIdx + bufferX] = (f32)LayerNoise2D(config.seed, x, y, config.terrainHeightNoiseLayers) / maxHeight;
+                    hData.slopes[startIdx + bufferX] = 0.0;
+                }
+            }
             break;
         }
 
@@ -329,233 +359,327 @@ void NoiseGenerator::GenerateHeightForCoordinatesInRange(TerrainHeightData& hDat
             }
             break;
         }
+        case TerrainHeightData::TYPE_MINECRAFT:
+            for (i32 y = yMin; y <= yMax; ++y) {
+                const i32 bufferY = TrueMod(y, hData.sizeY);
+                const i32 startIdx = bufferY * hData.sizeX;
 
+                for (i32 x = xMin; x <= xMax; ++x) {
+                    const i32 idx = startIdx + TrueMod(x, hData.sizeX);
+                    TerrainSample sample{};
+                    EvaluateMinecraftTerrain(sample, config.seed, x, y, config);
+
+                    hData.data[idx]      = sample.height01;
+                    hData.erosion[idx]   = sample.erosion01;
+                    hData.riverMask[idx] = sample.riverMask;
+                }
+            }
+            for (i32 y = yMin; y <= yMax; ++y) {
+                const i32 bufferY = TrueMod(y, hData.sizeY);
+                const i32 startIdx = bufferY * hData.sizeX;
+
+                for (i32 x = xMin; x <= xMax; ++x) {
+                    const i32 idx = startIdx + TrueMod(x, hData.sizeX);
+                    hData.slopes[idx] = ComputeLocalSlope(hData, x, y, config.heightScale);
+                }
+            }
+            break;
     }
 }
 
 
 
-void NoiseGenerator::GenerateBiomsInRange(BiomData& data,
+
+static constexpr i32 SEED_OFFSET_CONTINENT  = 0;
+static constexpr i32 SEED_OFFSET_EROSION    = 2;
+static constexpr i32 SEED_OFFSET_RIVER      = 4;
+static constexpr i32 SEED_OFFSET_WARP_X     = 6;
+static constexpr i32 SEED_OFFSET_WARP_Y     = 8;
+static constexpr i32 SEED_OFFSET_DETAIL     = 9;
+
+
+
+static f32 SampleNormalizedLayeredNoise(i32 basePrimeIdx, f64 x, f64 y, const std::vector<NoiseLayer>& layers) {
+    if (layers.empty()) {
+        return 0.5f;
+    }
+    f64 total = 0.0;
+    f64 sumAbsAmp = 0.0;
+    for (imax i = 0; i < static_cast<imax>(layers.size()); ++i) {
+        const i32 layerPrime = TrueMod(basePrimeIdx + static_cast<i32>(i), MAX_PRIME_IDX);
+        const f64 freq = layers[i].frequency;
+        const f64 shift = layers[i].weight;
+        const f64 amp = layers[i].amplitude;
+
+        // Shift in noise space rather than world space so small shifts stay meaningful at low frequency
+        const f64 sx = x * freq + shift;
+        const f64 sy = y * freq + shift * (-1.231f); // shift a little bit
+
+        total += SmoothNoise4Tap(layerPrime, sx, sy) * amp;
+        sumAbsAmp += std::abs(amp);
+    }
+
+    if (sumAbsAmp <= 0.0) {
+        return 0.5f;
+    }
+
+    const f32 normalized = static_cast<f32>(total / sumAbsAmp); // [-1, 1], clustered near 0
+    const f32 stretched = std::clamp(normalized * 1.75f, -1.0f, 1.0f);
+    return (stretched + 1.0f) * 0.5f; // True [0, 1]
+}
+
+
+
+static f32 Smoothstep(f32 edge0, f32 edge1, f32 x) {
+    const f32 t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+
+// Evaluates a sorted piecewise spline with smoothstep transitions between control points
+template <size_t N>
+static f32 EvalSpline(f32 x, const SplinePoint (&pts)[N]) {
+    if (x <= pts[0].input) return pts[0].output;
+    if (x >= pts[N - 1].input) return pts[N - 1].output;
+
+    for (size_t i = 0; i < N - 1; ++i) {
+        if (x <= pts[i + 1].input) {
+            const f32 t = Smoothstep(pts[i].input, pts[i + 1].input, x);
+            return pts[i].output + t * (pts[i + 1].output - pts[i].output);
+        }
+    }
+    return pts[N - 1].output;
+}
+
+
+
+// Normalized multi-octave fBm in [-1, 1] space
+static f32 SampleFbmSigned(i32 baseSeed, f64 x, f64 y, f64 baseFreq, i32 octaves, f32 persistence) {
+    f64 total = 0.0;
+    f64 sumAmp = 0.0;
+    f64 freq = baseFreq;
+    f64 amp = 1.0;
+
+    for (i32 i = 0; i < octaves; ++i) {
+        const i32 primeIdx = TrueMod(baseSeed + i, MAX_PRIME_IDX);
+        total += SmoothNoise4Tap(primeIdx, x * freq, y * freq) * amp;
+        sumAmp += amp;
+        freq *= 2.0;
+        amp *= persistence;
+    }
+
+    const f32 normalized = (sumAmp > 0.0) ? static_cast<f32>(total / sumAmp) : 0.0f;
+    return std::clamp(normalized * 1.75f, -1.0f, 1.0f);
+}
+
+
+
+void NoiseGenerator::EvaluateMinecraftTerrain(TerrainSample& sample, i32 seed, f64 x, f64 y, const TerrainConfig& config) {
+    static constexpr SplinePoint CONTINENT_SPLINE[] = {
+        { -1.00f, 0.06f }, // Deep lake / ocean floor
+        { -0.48f, 0.14f }, // Shallow basin
+        { -0.32f, 0.25f }, // Waterline (matches WATER_LEVEL_NORM)
+        { -0.22f, 0.30f }, // Plains edge
+        {  0.35f, 0.34f }, // Wide, flat plains plateau
+        {  0.58f, 0.46f }, // Foothills rise
+        {  1.00f, 0.56f }, // Highland plateau
+    };
+    static constexpr SplinePoint EROSION_TO_MOUNTAIN_AMP[] = {
+        { -1.00f, 1.00f }, // Dramatic mountain ranges
+        { -0.35f, 0.72f }, // Rugged highlands
+        { -0.05f, 0.18f }, // Rolling hills transition
+        {  0.25f, 0.03f }, // Flat plains
+        {  1.00f, 0.00f }, // Basin / swamp flats
+    };
+
+    const f32 c = SampleFbmSigned(seed + SEED_OFFSET_CONTINENT, x, y, 0.0009, 4, 0.45f);
+    const f32 e = SampleFbmSigned(seed + SEED_OFFSET_EROSION,   x, y, 0.0014, 3, 0.45f);
+
+    // Domain-warped watershed noise for rivers between mountains and on plains  (zero-crossings)
+    const f64 warpX = SampleFbmSigned(seed + SEED_OFFSET_WARP_X, x, y, config.RIVER_WARP_FREQ, 2, 0.5f) * config.RIVER_WARP_STRENGTH;
+    const f64 warpY = SampleFbmSigned(seed + SEED_OFFSET_WARP_Y, x, y, config.RIVER_WARP_FREQ, 2, 0.5f) * config.RIVER_WARP_STRENGTH;
+    const f32 riverNoise = SampleFbmSigned(seed + SEED_OFFSET_RIVER, x + warpX, y + warpY, 0.0016, 2, 0.35f);
+    const f32 absRiverNoise = std::abs(riverNoise);
+
+    const f32 baseHeight = EvalSpline(c, CONTINENT_SPLINE);
+    const f32 mountainAmp = EvalSpline(e, EROSION_TO_MOUNTAIN_AMP);
+
+    const f32 watershedRidge = Smoothstep(0.12f, 0.78f, absRiverNoise);
+    const f32 ridgeDetail = static_cast<f32>(RidgedNoise_2D(seed + SEED_OFFSET_DETAIL, 0.5f, x * 0.45, y * 0.45, 5));
+    const f32 plainsDetail = SampleFbmSigned(seed + SEED_OFFSET_DETAIL, x, y, 0.008, 3, 0.45f);
+
+    // Only apply mountains above shoreline; keep lakes smooth underwater
+    const f32 landMask = Smoothstep(config.WATER_LEVEL_NORM - 0.02f, config.WATER_LEVEL_NORM + 0.06f, baseHeight);
+    f32 height = baseHeight
+        + landMask * mountainAmp * watershedRidge * (0.28f + 0.72f * ridgeDetail) * config.MAX_MOUNTAIN_BOOST
+        + landMask * (1.0f - mountainAmp) * plainsDetail * config.PLAINS_DETAIL_AMP;
+
+    // Carve rivers along abs(w) == 0
+    // Widen rivers in flat plains and narrow in mountains
+    const f32 widthScale = 0.75f + 0.55f * (1.0f - mountainAmp);
+    const f32 riverMask = 1.0f - Smoothstep(config.RIVER_HALF_WIDTH * widthScale, config.RIVER_BANK_WIDTH * widthScale, absRiverNoise);
+    if (height > config.RIVER_BED_HEIGHT) {
+        height = height + (config.RIVER_BED_HEIGHT - height) * riverMask;
+    }
+
+    // TerrainSample sample{};
+    sample.height01  = std::clamp(height, 0.0f, 1.0f);
+    sample.erosion01 = (e + 1.0f) * 0.5f;
+    sample.riverMask = riverMask;
+    sample.continent = c;
+    // return sample;
+}
+
+
+
+f32 NoiseGenerator::ComputeLocalSlope(const TerrainHeightData& hMap, i32 x, i32 y, f32 heightScale) {
+    if (hMap.data.empty() || hMap.sizeX <= 0 || hMap.sizeY <= 0) {
+        return 0.0f;
+    }
+
+    const bool hasWindow = (hMap.windowMaxX > hMap.windowMinX) && (hMap.windowMaxY > hMap.windowMinY);
+    const i32 xL = hasWindow ? (std::max)(x - 1, hMap.windowMinX) : (x - 1);
+    const i32 xR = hasWindow ? (std::min)(x + 1, hMap.windowMaxX) : (x + 1);
+    const i32 yD = hasWindow ? (std::max)(y - 1, hMap.windowMinY) : (y - 1);
+    const i32 yU = hasWindow ? (std::min)(y + 1, hMap.windowMaxY) : (y + 1);
+
+    const i32 cx = TrueMod(x, hMap.sizeX);
+    const i32 cy = TrueMod(y, hMap.sizeY);
+    const f32 dxSpan = static_cast<f32>((std::max)(xR - xL, 1));
+    const f32 dySpan = static_cast<f32>((std::max)(yU - yD, 1));
+
+    const f32 hL = hMap.data[cy * hMap.sizeX + TrueMod(xL, hMap.sizeX)] * heightScale;
+    const f32 hR = hMap.data[cy * hMap.sizeX + TrueMod(xR, hMap.sizeX)] * heightScale;
+    const f32 hD = hMap.data[TrueMod(yD, hMap.sizeY) * hMap.sizeX + cx] * heightScale;
+    const f32 hU = hMap.data[TrueMod(yU, hMap.sizeY) * hMap.sizeX + cx] * heightScale;
+
+    const f32 dhdx = (hR - hL) / dxSpan;
+    const f32 dhdz = (hU - hD) / dySpan;
+    return std::sqrt(dhdx * dhdx + dhdz * dhdz);
+}
+
+
+
+u8 NoiseGenerator::ClassifyBiomeFromTerrain(
+    const TerrainHeightData& data,
+    i32 dataIdx,
+    f32 effectiveTemp,
+    f32 moisture,
+    const TerrainConfig& config){
+
+    // Bodies of water and shorelines
+    if (data.riverMask[dataIdx] >= config.RIVER_BIOME_THRESHOLD ||
+        data.data[dataIdx] <= config.WATER_LEVEL_NORM + config.SHORE_HEIGHT_MARGIN_NORM) {
+        return BiomData::BIOM_RiverSand;
+    }
+    f32 hVis = data.data[dataIdx] * config.heightScale;
+
+    // High mountain peaks
+    if (hVis >= config.peakLevel) {
+        if (data.slopes[dataIdx] >= config.rockSteepness || (moisture <= config.moistureDry && effectiveTemp > config.temperatureCold)) {
+            return BiomData::BIOM_Rock;
+        }
+        return BiomData::BIOM_Snow;
+    }
+
+    // Steep cliffs
+    if (data.slopes[dataIdx] >= config.rockSteepness) {
+        return BiomData::BIOM_Rock;
+    }
+
+    // Mountain biome (low erosion + elevated terrain)
+    if (data.erosion[dataIdx] < config.EROSION_MOUNTAIN_MAX && hVis >= config.elevatedLevel) {
+        if (effectiveTemp < config.temperatureCold) {
+            return (moisture <= config.moistureDry) ? BiomData::BIOM_Tundra : BiomData::BIOM_Snow;
+        }
+        if (effectiveTemp < config.temperatureHot) {
+            return (moisture <= config.moistureDry) ? BiomData::BIOM_Tundra : BiomData::BIOM_Pine;
+        }
+        return (moisture <= config.moistureDry) ? BiomData::BIOM_Rock : BiomData::BIOM_Savanna;
+    }
+
+    // Plains & lowlands (Whittaker temperature x moisture classification)
+    if (effectiveTemp < config.temperatureCold) {
+        if (moisture <= config.moistureDry)    return BiomData::BIOM_Tundra;
+        if (moisture <= config.moistureNormal) return BiomData::BIOM_Pine;
+        return BiomData::BIOM_Snow;
+    }
+    if (effectiveTemp < config.temperatureNormal) {
+        // Keep flat plains grassy/forested; transition higher hills into pine
+        if (data.erosion[dataIdx] >= config.EROSION_PLAINS_MIN) {
+            return (moisture <= config.moistureNormal) ? BiomData::BIOM_Grass : BiomData::BIOM_Forest;
+        }
+        if (moisture <= config.moistureDry)    return BiomData::BIOM_Grass;
+        if (moisture <= config.moistureNormal) return BiomData::BIOM_Forest;
+        return BiomData::BIOM_Pine;
+    }
+
+    if (effectiveTemp < config.temperatureHot) {
+        if (moisture <= config.moistureDry)    return BiomData::BIOM_Savanna;
+        if (moisture <= config.moistureNormal) return BiomData::BIOM_Forest;
+        return BiomData::BIOM_Rainforest;
+    }
+
+    // Hot climate
+    if (moisture <= config.moistureDry)    return BiomData::BIOM_Desert;
+    if (moisture <= config.moistureNormal) return BiomData::BIOM_Savanna;
+    return BiomData::BIOM_Rainforest;
+}
+
+
+
+
+void NoiseGenerator::GenerateBiomsInRange(
+    BiomData& data,
     TerrainHeightData& hMap,
-    SplatMapData& splatmap,
-    TerrainConfig& config,
+    const TerrainConfig& config,
     i32 xMin, i32 xMax, i32 yMin, i32 yMax)
 {
     if (data.sizeY == 0 || data.sizeX == 0) {
-        std::cerr << "Error, size is 0" << std::endl;
+        std::cerr << "[NoiseGenerator] Error, biome size is 0" << std::endl;
         return;
     }
-    i32 len = data.sizeX * data.sizeY;
-    if (data.temperature.size() != len) {
-        data.temperature.resize(len, 0);
-    }
-    if (data.moisture.size() != len) {
-        data.moisture.resize(len, 0);
-    }
-    if (data.biomMap.size() != len) {
-        data.biomMap.resize(len, 0);
-    }
 
-    // printf("yMin %d, yMax %d, xMin %d, xMax %dm length: %d \n", yMin, yMax, xMin, xMax, len);
-    for (i32 y = yMin; y <= yMax; y++) {
-        i32 bufferY = TrueMod(y, data.sizeY);
-        i32 startIdx = bufferY * data.sizeX;
+    const i32 len = data.sizeX * data.sizeY;
+    if (static_cast<i32>(data.temperature.size()) != len) data.temperature.resize(len, 0.0f);
+    if (static_cast<i32>(data.moisture.size()) != len)    data.moisture.resize(len, 0.0f);
+    if (static_cast<i32>(data.biomMap.size()) != len)     data.biomMap.resize(len, 0.0f);
 
-        for (i32 x = xMin; x <= xMax; x++) {
 
-            i32 bufferX = TrueMod(x, data.sizeX);
-            i32 i = startIdx + bufferX;
+    const f32 waterLevelVis = config.WATER_LEVEL_NORM * config.heightScale;
+    const f32 elevRange = (std::max)(config.peakLevel - waterLevelVis, 1.0f);
 
-            f32 temperature = ValueNoise_2D(config.temperatureMapSeed, config.temperatureMapPersistence, x+config.temperatureOffset[0], y+config.temperatureOffset[1], config.temperatureMapOctaves);
-            f32 moisture = ValueNoise_2D(config.moistureMapSeed, config.moistureMapPersistence, x+config.moistureOffset[0], y+config.moistureOffset[1], config.moistureMapOctaves);
-            temperature = (temperature + 1) / 2;
-            moisture = (moisture + 1) / 2;
+    for (i32 y = yMin; y <= yMax; ++y) {
+        const i32 bufferY = TrueMod(y, data.sizeY);
+        const i32 startIdx = bufferY * data.sizeX;
 
-            data.temperature[i] = temperature;
+        for (i32 x = xMin; x <= xMax; ++x) {
+            const i32 i = startIdx + TrueMod(x, data.sizeX);
+            // TerrainSample sample = EvaluateMinecraftTerrain(config.seed, x, y, config);
+            // sample.height01 = std::clamp(hMap.data[i], 0.0f, 1.0f);
+
+            const f32 hVis = hMap.data[i] * config.heightScale;
+
+            const f32 temp01 = SampleNormalizedLayeredNoise(
+                config.seed + config.TEMP_SEED_OFFSET, x, y, config.temperatureNoiseLayers);
+            const f32 moisture = SampleNormalizedLayeredNoise(
+                config.seed + config.MOISTURE_SEED_OFFSET, x, y, config.moistureNoiseLayers);
+
+            const f32 baseTemp = config.TEMP_MIN_CELSIUS + temp01 * (config.TEMP_MAX_CELSIUS - config.TEMP_MIN_CELSIUS);
+            const f32 elev01 = std::clamp((hVis - waterLevelVis) / elevRange, 0.0f, 1.0f);
+            const f32 effectiveTemp = baseTemp - elev01 * config.ALTITUDE_COOLING_C;
+
+            data.temperature[i] = effectiveTemp;
             data.moisture[i] = moisture;
-
-            // printf("temperature %f, moisture %f,  i %d \n", temperature, moisture, i);
-
-            f32 hRaw = hMap.data[i];
-            f32 hVis = std::pow(hRaw * TerrainConfig::TerrainHeightScale, TerrainConfig::HeightPower);
-            i16 Biom = 0;
-
-            if (hVis < config.waterLevel) { // near or below water
-                Biom = BiomData::BIOM_RiverSand;
-            }
-            else if (hVis < config.elevatedLevel) { // plains
-
-                if (temperature < config.temperatureCold) {
-
-                    if (moisture <= config.moistureDry)
-                        Biom = BiomData::BIOM_Tundra;
-                    else
-                        Biom = BiomData::BIOM_Taiga;
-                }
-                else if (temperature < config.temperatureNormal) {
-
-                    if (moisture <= config.moistureDry)
-                        Biom = BiomData::BIOM_Grass;
-                    else if (moisture <= config.moistureNormal)
-                        Biom = BiomData::BIOM_Forest;
-                    else
-                        Biom = BiomData::BIOM_Rainforest;
-
-                }
-                else {
-                    if (moisture <= config.moistureDry)
-                        Biom = BiomData::BIOM_Desert;
-                    else if (moisture <= config.moistureNormal)
-                        Biom = BiomData::BIOM_Savanna;
-                    else
-                        Biom = BiomData::BIOM_Rainforest;
-                }
-
-
-            }
-            else if (hVis < config.peakLevel){ // elevated
-
-                if (temperature < config.temperatureCold) {
-
-                    if (moisture <= config.moistureDry)
-                        Biom = BiomData::BIOM_Tundra;
-                    else
-                        Biom = BiomData::BIOM_Taiga;
-                }
-                else if (temperature < config.temperatureNormal) {
-
-                    if (moisture <= config.moistureDry)
-                        Biom = BiomData::BIOM_Grass;
-                    else if (moisture <= config.moistureNormal)
-                        Biom = BiomData::BIOM_Forest;
-                    else
-                        Biom = BiomData::BIOM_Rainforest;
-                }
-                else {
-                    if (moisture <= config.moistureDry)
-                        Biom = BiomData::BIOM_Desert;
-                    else if (moisture <= config.moistureNormal)
-                        Biom = BiomData::BIOM_Savanna;
-                    else
-                        Biom = BiomData::BIOM_Rainforest;
-                }
-            }
-            else { // very high
-
-                if (moisture <= config.moistureDry)
-                    Biom = BiomData::BIOM_Rock;
-                else
-                    Biom = BiomData::BIOM_Snow;
-            }
-            data.biomMap[i] = Biom;
+            data.biomMap[i] = static_cast<f32>(ClassifyBiomeFromTerrain(hMap, i, effectiveTemp, moisture, config));
         }
     }
+
+    data.isGenerated = true;
 }
 
 
 
-bool NoiseGenerator::GenerateSplatMapForTerrain(Terrain& terrain, int xMin, int xMax, int yMin, int yMax)
-{
-    auto& splatMap = terrain.terrainSplat;
-    auto& hMap = terrain.heightData;
-    auto& biomes = terrain.biomesData;
-    if (hMap.data.empty()) {
-        std::cerr << "[NoiseGen] TerrainNoise.dataPtr is null!" << std::endl;
-        return false;
-    }
-    i32 channels = splatMap.stride;
-    if (channels == 0) {
-        splatMap.stride = channels = 4;
-    }
 
-    i32 arrSize = hMap.data.size() * splatMap.stride;
-    if (splatMap.data.size() != arrSize) {
-        splatMap.data.resize(arrSize);
-    }
-
-    splatMap.sizeX = hMap.sizeX;
-    splatMap.sizeY = hMap.sizeY;
-    for (i32 y = yMin; y <= yMax; y++)
-    {
-        i32 bufferY = TrueMod(y, splatMap.sizeY);
-        i32 startIdx = bufferY * splatMap.sizeX;
-        for (i32 x = xMin; x <= xMax; x++)
-        {
-            i32 bufferX = TrueMod(x, splatMap.sizeX);
-            i32 i = startIdx + bufferX;
-            // Weights
-            f32 wSand = 0.0f;
-            f32 wGrass  = 0.0f;
-            f32 wRock = 0.0f;
-            f32 wSnow = 0.0f;
-
-            i16 biome = biomes.biomMap[i];
-
-            f32 rawSlope = hMap.slopes[i];
-            f32 height = hMap.data[i];
-            height = max(height, 0.001f);
-            f32 trueSlope = TerrainConfig::HeightPower * std::pow(height * terrain.config.heightScale, TerrainConfig::HeightPower - 1.0f) * terrain.config.heightScale * rawSlope;
-            f32 slopeBlend = std::clamp(trueSlope / terrain.config.rockSteepness, 0.0f, 1.0f);
-            slopeBlend = slopeBlend * slopeBlend * (3.0f - 2.0f * slopeBlend); // Smoothstep
-
-            switch (biome) {
-                case BiomData::BIOM_None:  wSand = 1.0f; break;
-                case BiomData::BIOM_RiverSand: wSand = 1.0f; break;
-                case BiomData::BIOM_Grass: wGrass = 1.0f; break;
-                case BiomData::BIOM_Forest: wGrass = 1.0f; break;
-                case BiomData::BIOM_Pine: wGrass = 1.0f; break;
-                case BiomData::BIOM_Rock: wRock = 1.0f; break;
-                case BiomData::BIOM_Snow: wSnow = 1.0f; break;
-                case BiomData::BIOM_Desert: wSand = 1.0f; break;
-                case BiomData::BIOM_Rainforest: wGrass = 1.0f; break;
-                case BiomData::BIOM_Tundra: wSnow = 1.0f; break;
-                case BiomData::BIOM_Taiga: wSnow = 1.0f; break;
-                case BiomData::BIOM_Savanna: wGrass = 1.0f; break;
-                default: wGrass = 1.0f; break;
-            }
-
-            wSand  *= (1.0f - slopeBlend);
-            wGrass *= (1.0f - slopeBlend);
-            wSnow  *= (1.0f - slopeBlend);
-            wRock  += slopeBlend;
-            wRock   = std::clamp(wRock, 0.0f, 1.0f);
-
-            /* R */ splatMap.data[i * channels + 0] = static_cast<u8>(wSand * 255.0f);
-            /* G */ splatMap.data[i * channels + 1] = static_cast<u8>(wGrass * 255.0f);
-            /* B */ splatMap.data[i * channels + 2] = static_cast<u8>(wRock * 255.0f);
-            /* A */ splatMap.data[i * channels + 3] = static_cast<u8>(wSnow * 255.0f);
-        }
-    }
-
-    // Debugging
-    // for (i32 y = yMin; y <= yMax; y += 10) {
-    //     i32 bufferY = TrueMod(y, splatMap.sizeY);
-    //     i32 startIdx = bufferY * splatMap.sizeX;
-    //     for (i32 x = xMin; x <= xMax; x += 10) {
-    //         i32 bufferX = TrueMod(x, splatMap.sizeX);
-    //
-    //         i32 i = startIdx + bufferX;
-    //         i16 biome = biomes.biomMap[i];
-    //         switch (biome) {
-    //             case BiomData::BIOM_None: printf("BIOM_None \n"); break;
-    //             case BiomData::BIOM_RiverSand: printf("BIOM_RiverSand \n"); break;
-    //             case BiomData::BIOM_Grass: printf("BIOM_Grass \n"); break;
-    //             case BiomData::BIOM_Forest: printf("BIOM_Forest \n"); break;
-    //             case BiomData::BIOM_Pine: printf("BIOM_Pine \n"); break;
-    //             case BiomData::BIOM_Rock: printf("BIOM_Rock \n"); break;
-    //             case BiomData::BIOM_Snow: printf("BIOM_Snow \n"); break;
-    //             case BiomData::BIOM_Desert: printf("BIOM_Desert \n"); break;
-    //             case BiomData::BIOM_Rainforest: printf("BIOM_Rainforest \n"); break;
-    //             case BiomData::BIOM_Tundra: printf("BIOM_Tundra \n"); break;
-    //             case BiomData::BIOM_Taiga: printf("BIOM_Taiga \n"); break;
-    //             case BiomData::BIOM_Savanna: printf("BIOM_Savanna \n"); break;
-    //         }
-    //     }
-    // }
-
-
-    splatMap.isGenerated = true;
-    return true;
-}
 
 

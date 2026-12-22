@@ -87,85 +87,98 @@ std::string Shader::GetName(){
     return m_name;
 }
 
-
 i32 Shader::Recompile() {
-
     std::string content;
     bool didRead = AssetManager::ReadStringContent(content, m_mainPath);
     if (!didRead) {
-        std::cerr << "Failed to load vertex shader! " << (m_mainPath.string()) << std::endl;
+        std::cerr << "Failed to load shader! " << m_mainPath.string() << std::endl;
         return COMPILE_CODE_FAILED_TO_READ_VERTEX;
     }
+
     u32 newShaderId = 0;
     i32 code = 0;
     if (m_isCompute) {
-        code = CompileComputeGLSL(m_ShaderID, content);
-    }
-    else {
+        InjectDefines(content, m_defines);
+        code = CompileComputeGLSL(newShaderId, content);
+        if (code != 0) {
+            m_hasErrors = true;
+            return code;
+        }
+    } else {
         std::string outVert {};
         std::string outFrag {};
         code = ParseShaderToGLSL(outVert, outFrag, content);
         if (code != 0) {
             std::cout << "[Shader] Failed to parse shader code!" << std::endl;
+            m_hasErrors = true;
             return code;
         }
+        InjectDefines(outVert, m_defines);
+        InjectDefines(outFrag, m_defines);
         code = CompileVertexAndFragmentGLSL(newShaderId, outVert, outFrag);
         if (code != 0) {
+            m_hasErrors = true;
             return code;
         }
     }
-    if (newShaderId != 0) {
 
+    if (newShaderId != 0) {
 #ifdef LOG_SHADER_RECOMPILATION
-        std::cout << "\nShader Recompiled! " << newShaderId  << " [OldID " << m_ShaderID << "]" << std::endl;
+        std::cout << "\nShader Recompiled! " << newShaderId << " [OldID " << m_ShaderID << "]" << std::endl;
 #endif
-        if (m_ShaderID != newShaderId) {
+        if (m_ShaderID != 0 && m_ShaderID != newShaderId) {
             glDeleteProgram(m_ShaderID);
         }
         m_ShaderID = newShaderId;
-    }
-    else {
+        m_isCompiled = true;
+        m_hasErrors = false;
+    } else {
         std::cerr << "Compile success, but newShaderID is 0!" << std::endl;
     }
     return code;
 }
 
-
 i32 Shader::CompileCustomShader() {
     std::string content;
     bool didRead = AssetManager::ReadStringContent(content, m_mainPath);
     if (!didRead) {
-        std::cerr << "Failed to load vertex shader! " << (m_mainPath.string())  << std::endl;
+        std::cerr << "Failed to load shader! " << m_mainPath.string() << std::endl;
         return COMPILE_CODE_FAILED_TO_READ_VERTEX;
     }
+
     i32 code = 0;
 #ifdef LOG_SHADER_RECOMPILATION
     printf("[Shader] Compiling IsCompute? %s \n", BOOL_TO_STR_IN_PLACE(m_isCompute));
 #endif
     if (m_isCompute) {
-         code = CompileComputeGLSL(m_ShaderID, content);
-    }
-    else {
+        InjectDefines(content, m_defines);
+        code = CompileComputeGLSL(m_ShaderID, content);
+    } else {
         std::string outVert {};
         std::string outFrag {};
         code = ParseShaderToGLSL(outVert, outFrag, content);
         if (code != 0) {
             std::cout << "[Shader] Failed to parse shader code!" << std::endl;
+            m_hasErrors = true;
             return code;
         }
-         code = CompileVertexAndFragmentGLSL(m_ShaderID, outVert, outFrag);
+        InjectDefines(outVert, m_defines);
+        InjectDefines(outFrag, m_defines);
+        code = CompileVertexAndFragmentGLSL(m_ShaderID, outVert, outFrag);
     }
+
+    m_isCompiled = (code == 0);
+    m_hasErrors  = (code != 0);
+
 #ifdef LOG_SHADER_RECOMPILATION
     if (code == 0) {
-        std::cout << "[Shader] compiled: " << m_name  << " id: " <<  m_ShaderID << std::endl;
-    }
-    else {
+        std::cout << "[Shader] compiled: " << m_name << " id: " << m_ShaderID << std::endl;
+    } else {
         std::cout << "[Shader] Failed to compile: " << m_name << std::endl;
     }
 #endif
     return code;
 }
-
 
 i32 Shader::CompileRawGLSL() {
     std::string vertexCode;
@@ -173,16 +186,22 @@ i32 Shader::CompileRawGLSL() {
     bool didReadVert = AssetManager::ReadStringContent(vertexCode, m_mainPath);
     bool didReadFrag = AssetManager::ReadStringContent(fragmentCode, m_fragmentPath);
     if (!didReadVert) {
-        std::cerr << "Failed to load vertex shader! " << (m_mainPath.string()) << std::endl;
+        std::cerr << "Failed to load vertex shader! " << m_mainPath.string() << std::endl;
         return COMPILE_CODE_FAILED_TO_READ_VERTEX;
     }
     if (!didReadFrag) {
-        std::cerr << "Failed to load fragment shader! " << (m_fragmentPath.string()) << std::endl;
+        std::cerr << "Failed to load fragment shader! " << m_fragmentPath.string() << std::endl;
         return COMPILE_CODE_FAILED_TO_READ_FRAGMENT;
     }
-    auto code = CompileVertexAndFragmentGLSL(m_ShaderID, vertexCode, fragmentCode);
+
+    InjectDefines(vertexCode, m_defines);
+    InjectDefines(fragmentCode, m_defines);
+    const i32 code = CompileVertexAndFragmentGLSL(m_ShaderID, vertexCode, fragmentCode);
+    m_isCompiled = (code == 0);
+    m_hasErrors  = (code != 0);
     return code;
 }
+
 
 
 static bool FindIndexOfNextDigit(const char* string, imax startIdx, imax stringLen, imax& out_index) {
@@ -503,6 +522,19 @@ void Shader::SetVec3(const std::string& name, const vec3 v) const {
     }
 }
 
+
+void Shader::SetVector4(const std::string& name, const vector4& v) const {
+    i32 loc = glGetUniformLocation(m_ShaderID, name.c_str());
+    if (loc >= 0) {
+        glUniform4f(loc, v.x, v.y, v.z, v.w);
+    }
+    else {
+#ifdef LOG_UNIFORM_ERRORS
+        std::cerr << "[Shader] Failed set vec4: " << m_name << " " << name  << " [ID] " << m_ShaderID << "  [Path] " << m_mainPath << std::endl;
+#endif
+    }
+}
+
 void Shader::SetVec4(const std::string& name, const vec4 v) const {
     i32 loc = glGetUniformLocation(m_ShaderID, name.c_str());
     if (loc >= 0) {
@@ -547,3 +579,66 @@ std::string Shader::GetFragmentPath() {
 
 // endregion
 
+
+
+
+void Shader::SetDefines(const std::vector<std::string>& defines) {
+    m_defines = defines;
+}
+
+void Shader::AddDefine(const std::string& define) {
+    if (!define.empty()) {
+        m_defines.emplace_back(define);
+    }
+}
+
+void Shader::ClearDefines() {
+    m_defines.clear();
+}
+
+const std::vector<std::string>& Shader::GetDefines() const {
+    return m_defines;
+}
+
+void Shader::InjectDefines(std::string& glslCode, const std::vector<std::string>& defines) {
+    if (defines.empty()) {
+        return;
+    }
+
+    std::string defineBlock;
+    for (const std::string& raw : defines) {
+        const size_t first = raw.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) {
+            continue;
+        }
+        const size_t last = raw.find_last_not_of(" \t\r\n");
+        const std::string_view entry(raw.data() + first, last - first + 1);
+
+        if (entry.starts_with("#define")) {
+            defineBlock.append(entry);
+        } else {
+            defineBlock.append("#define ");
+            defineBlock.append(entry);
+        }
+        defineBlock.push_back('\n');
+    }
+
+    if (defineBlock.empty()) {
+        return;
+    }
+
+    // GLSL requires #version to be the first directive; insert defines immediately after it
+    size_t insertPos = 0;
+    const size_t verPos = glslCode.find("#version");
+    if (verPos != std::string::npos) {
+        const size_t lineEnd = glslCode.find('\n', verPos);
+        if (lineEnd != std::string::npos) {
+            insertPos = lineEnd + 1;
+        } else {
+            glslCode.push_back('\n');
+            insertPos = glslCode.size();
+        }
+    }
+
+    glslCode.insert(insertPos, defineBlock);
+}

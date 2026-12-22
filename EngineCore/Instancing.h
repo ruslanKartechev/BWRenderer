@@ -49,7 +49,11 @@ struct VegetationBuffer {
 
     MaterialHandle computeMaterial {};
     CombinedMesh combinedMesh {};
-    MaterialHandle hMaterial;
+    MaterialHandle renderMaterial;
+
+    TextureHandle windMapHandle {};
+    TextureHandle normalsHandle {};
+
     GLuint vao;
     GLuint vbo;
     GLuint ebo;

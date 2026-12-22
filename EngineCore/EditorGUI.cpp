@@ -64,44 +64,61 @@ void EditorGUI::DrawProjectSettings(bool* isOpen) {
 }
 
 
+static bool showMain = true;
+static bool showPP = false;
+static bool showShadow = true;
+static bool showRenderMode = true;
+
 void EditorGUI::DrawGraphicsSettings(bool* isOpen) {
     auto& engine = *Engine::Self();
     auto& settings = engine.graphicsSettings;
+    auto& viewMode = engine.renderViewMode;
 
     ImGui::Begin("Graphics Settings", isOpen);
 
-    bool showMain = true;
-    bool showPP = true;
-    bool showShadow = true;
+    ImGui::Checkbox("--Main",  &showMain);
 
-    ImGui::Checkbox("-Main",  &showMain);
     if (showMain) {
 
-        ImGui::Checkbox("SkyboxOn", &settings.SkyboxOn);
-        ImGui::Checkbox("GammaCorrectionOn", &settings.GammaCorrectionOn);
+        ImGui::Checkbox("Skybox", &settings.SkyboxOn);
+        ImGui::Checkbox("GammaCorrection", &settings.GammaCorrectionOn);
         ImGui::SliderFloat("GammaValue", &settings.GammaValue, 0.5f, 3.0f);
         ImGui::Checkbox("ForceSceneColorOverride", &settings.ForceSceneColorOverride);
-        ImGui::SliderFloat("Direct_Light_Intensity", &settings.Direct_Light_Intensity, 0.0f, 5.0f);
-        ImGui::SliderFloat("Ambient_Light_Brightness", &settings.Ambient_Light_Brightness, 0.0f, 5.0f);
+        ImGui::SliderFloat("Direct_Light_Intensity", &settings.Direct_Light_Color.w, 0.0f, 5.0f);
 
     }
-    ImGui::Checkbox("-PostProcess",  &showPP);
+    ImGui::Checkbox("--Post Processing",  &showPP);
     if (showPP) {
-        ImGui::Checkbox("Post-Process On", &settings.PostProcess_On);
-        ImGui::Checkbox("SSR", &settings.PostProcess_SSR);
-        ImGui::Checkbox("Bloom", &settings.PostProcess_Bloom);
-        ImGui::Checkbox("DOF", &settings.PostProcess_DOF);
-        ImGui::Checkbox("SSAO", &settings.PostProcess_SSAO);
-        ImGui::Checkbox("ToneMapping", &settings.PostProcess_ToneMapping);
-        ImGui::Checkbox("BW", &settings.PostProcess_BW);
+         ImGui::Checkbox("Post-Process", &settings.PostProcess_On);
+         ImGui::Checkbox("SSR", &settings.PostProcess_SSR);
+         ImGui::Checkbox("Bloom", &settings.PostProcess_Bloom);
+         ImGui::Checkbox("DOF", &settings.PostProcess_DOF);
+         ImGui::Checkbox("SSAO", &settings.PostProcess_SSAO);
+         ImGui::Checkbox("ToneMapping", &settings.PostProcess_ToneMapping);
+         ImGui::Checkbox("BW", &settings.PostProcess_BW);
     }
-    ImGui::Checkbox("-Shadow",  &showShadow);
+    ImGui::Checkbox("--Shadow",  &showShadow);
     if (showShadow) {
         ImGui::Checkbox("ShadowsOn", &settings.ShadowsOn);
     }
 
     if (ImGui::Button("Save", ImVec2(110, 35))) {
         engine.SaveGraphicsSettings();
+    }
+    // Render mode
+
+    ImGui::Checkbox("--RenderModes",  &showRenderMode);
+    if (showRenderMode)
+    {
+        bool on = false;
+        on = (viewMode.shadingMode == RendererViewMode::Full_Lighting); ImGui::Checkbox("Full_Lighting", &on); if (on) viewMode.shadingMode = RendererViewMode::Full_Lighting;
+        on = (viewMode.shadingMode == RendererViewMode::Debug_Albedo); ImGui::Checkbox("Debug_Albedo", &on); if (on) viewMode.shadingMode = RendererViewMode::Debug_Albedo;
+        on = (viewMode.shadingMode == RendererViewMode::Debug_UV); ImGui::Checkbox("Debug_UV", &on); if (on) viewMode.shadingMode = RendererViewMode::Debug_UV;
+        on = (viewMode.shadingMode == RendererViewMode::Debug_Normals); ImGui::Checkbox("Debug_Normals", &on); if (on) viewMode.shadingMode = RendererViewMode::Debug_Normals;
+        on = (viewMode.shadingMode == RendererViewMode::Debug_AO); ImGui::Checkbox("Debug_AO", &on); if (on) viewMode.shadingMode = RendererViewMode::Debug_AO;
+        on = (viewMode.shadingMode == RendererViewMode::Debug_Roughness); ImGui::Checkbox("Debug_Roughness", &on); if (on) viewMode.shadingMode = RendererViewMode::Debug_Roughness;
+        on = (viewMode.shadingMode == RendererViewMode::Debug_Metallic); ImGui::Checkbox("Debug_Metallic", &on); if (on) viewMode.shadingMode = RendererViewMode::Debug_Metallic;
+        on = (viewMode.shadingMode == RendererViewMode::Direct_Light_Only); ImGui::Checkbox("Direct_Light_Only", &on); if (on) viewMode.shadingMode = RendererViewMode::Direct_Light_Only;
     }
     ImGui::End();
 }

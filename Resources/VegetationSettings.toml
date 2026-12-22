@@ -1,0 +1,7 @@
+
+
+grassDensity = 4 # GRASS_DENSITY
+clusteringPullStr = 0.105 # CLUSTER_PULL_STR
+clusteringVoronoiFreq = 0.25 # CLUSTER_VORONOI_FREQ
+placementGridJitter = 0.3 # GRID_JITTER
+grassCullingRadius = 2.0 # CULLING_RADIUS

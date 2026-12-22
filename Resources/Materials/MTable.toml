@@ -1,0 +1,29 @@
+Shader = "Deferred_G_3D"
+PassCameraPosition = false
+PassTime = false
+WriteDepth = true
+RenderMode = 0 # Opaque
+
+[Textures]
+[Textures._BASE_MAP]
+name = "PicnicTable_MTL_baseColor.png"
+format = "default"
+binding = 0
+tiling = [1.0, 1.0]
+offset = [0.0, 0.0]
+
+[Textures._NORMAL_MAP]
+name = "PicnicTable_MTL_normal.png"
+format = "normal"
+binding = 1
+tiling = [1.0, 1.0]
+offset = [0.0, 0.0]
+
+[Vectors]
+_ColorTint = [1.0,1.0,1.0,1.0]
+
+[Floats]
+_ROUGHNESS = 0.0
+_METALLIC = 0.0
+_AO_STRENGTH = 0.0
+_SSR_POWER = 0.01

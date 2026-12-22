@@ -81,14 +81,6 @@ void ScriptCameraControls::ControlSettings() {
         settings.GammaCorrectionOn  = !settings.GammaCorrectionOn;
         std::cout << "[GammaCorrection]: " << settings.GammaCorrectionOn << std::endl;
     }
-    if (Input_IsKeyDown(GameInputKey::KEY_P)) {
-        settings.DevRenderDepths  = !settings.DevRenderDepths;
-        std::cout << "[Dev Depths Only]: " << settings.DevRenderDepths << std::endl;
-    }
-    if (Input_IsKeyDown(GameInputKey::KEY_N)) {
-        settings.DevRenderNormals  = !settings.DevRenderNormals;
-        std::cout << "[Dev Normals Only]: " << settings.DevRenderNormals << std::endl;
-    }
 
     if (Input_IsKeyDown(GameInputKey::KEY_J)) {
         settings.SkyboxOn  = !settings.SkyboxOn;

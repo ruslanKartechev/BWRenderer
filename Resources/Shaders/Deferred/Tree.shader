@@ -34,6 +34,7 @@ void main(){
 
 layout(location = 0) out vec4 u_gAlbedoSmoothness;
 layout(location = 1) out vec4 u_gNormal;
+layout(location = 2) out vec4 gORM; // R = AO, G = Roughness, B = Metallic, A = SSR Power
 
 struct Light{
     vec3 direction;
@@ -63,5 +64,6 @@ void main(){
     }
     u_gAlbedoSmoothness = vec4(normalize(texColor * out_vertColor).xyz, 0.0);
     u_gNormal = vec4(normalize(out_normal), 0.0); // 0.0 for SSR power
+    gORM = vec4(0.0, 0.0, 0.0, 0.0);
 }
 ///endsection

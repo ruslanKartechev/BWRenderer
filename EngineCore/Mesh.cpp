@@ -469,7 +469,7 @@ CombinedArray<T> CombineAndFree(T* arr1, size_t size1, T* arr2, size_t size2) {
 }
 
 
-CombinedMeshIndexPair Mesh_AddIntoCombined(CombinedMesh& uberMesh, Mesh& addedMesh) {
+CombinedMeshIndexPair Mesh_AddIntoCombined(CombinedMesh& uberMesh, const Mesh& addedMesh) {
     auto& indexData = uberMesh.subMeshes.emplace_back();
 
     // How many actual vertices are there before adding

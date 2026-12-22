@@ -18,8 +18,7 @@ static const int MAX_STRCMP_ITERATIONS = 256;
 
 
 std::string AssetManager::GetShadersListPath() {
-    auto p = std::filesystem::path("ShadersList.ini");
-    return GetGlobalPath(p);
+    return GetGlobalPath(std::filesystem::path("ShadersList.toml"));
 }
 
 
@@ -43,6 +42,14 @@ std::string AssetManager::GetGlobalPathShader(const std::filesystem::path& path)
 {
     std::filesystem::path fullPath = (ProjectSettings::ResourcesAbsPath);
     fullPath = fullPath / "Shaders" / path;
+    fullPath.make_preferred();
+    return fullPath.string();
+}
+
+std::string AssetManager::GetGlobalPathMaterial(const std::filesystem::path& path)
+{
+    std::filesystem::path fullPath = (ProjectSettings::ResourcesAbsPath);
+    fullPath = fullPath / "Materials" / path;
     fullPath.make_preferred();
     return fullPath.string();
 }
@@ -257,9 +264,7 @@ Shader& AssetManager::GetDefault2D() {
     // printf("[SR] Shader RETURNING %d, %d\n", default2D.index, default2D.generation);
     return shaders.GetItemRef(shaderDefault2D);
 }
-Shader& AssetManager::GetSkyboxDefault() {
-    return shaders.GetItemRef(shaderDefaultSkybox);
-}
+
 Shader& AssetManager::GetFallback() {
     return shaders.GetItemRef(shaderFallback);
 }
@@ -278,65 +283,116 @@ Shader& AssetManager::GetShaderSSR() {
 
 Texture& AssetManager::GetNewTextureObject(Handle& outHandle) {
     auto& texture = textures.GetNewObjectAndHandle(outHandle);
-    texture.isLoaded = false;
+    texture.isUploaded = false;
     return texture;
 }
 
 
 
-bool AssetManager::LoadTextureAtPath(Texture &texture, const std::filesystem::path& path, bool uploadToGPU) {
-    int sizeX = 0;
-    int sizeY = 0;
-    int nrChannels = 0;
-    texture.name = path.filename().string();
-    texture.isLoaded = false;
-    texture.FreeData();
+bool AssetManager::LoadTextureOfFormatAtPath(
+                Texture &texture,
+                const std::filesystem::path& path,
+                i32 format,
+                bool uploadToGPU)
+{
+    i32 sizeX = 0;
+    i32 sizeY = 0;
+    i32 nrChannels = 0;
+    i32 desiredChannels = 4;
+    if (texture.name.empty()) {
 
-    std::string assetPath = GetGlobalPathTextures(path);
-    u8* ptr = stbi_load(assetPath.c_str(), &sizeX, &sizeY, &nrChannels, 4);
-    if (ptr == nullptr) {
-        std::cerr << "[Assets] Failed to read pixels! " << assetPath  << std::endl;
-        return false;
+        texture.name = path.filename().replace_extension().string();
     }
-    texture.width = sizeX;
-    texture.height = sizeY;
-    texture.channels = nrChannels;
-    texture.SetPixelFormat(Texture::TEX_FORMAT_sRGB32);
-    texture.SetBytePixelsPtr(ptr);
-    texture.isLoaded = true;
-    if (uploadToGPU) {
-        texture.UploadNewTextureToGL(true);
+    texture.isUploaded = false;
+    texture.FreeData();
+    if (format == Texture::TEX_FORMAT_CUBEMAP_HDR ||
+        format == Texture::TEX_FORMAT_CUBEMAP_RGB8)
+    {
+        std::filesystem::path freePath = std::filesystem::path(path);
+        std::string ext = freePath.extension().string();
+        LoadCubemapSeparateAs6Texture(texture, freePath.replace_extension(), ext.c_str());
+    }
+    else
+    {
+        std::string assetPath = GetGlobalPathTextures(path);
+        u8* ptr = stbi_load(assetPath.c_str(), &sizeX, &sizeY, &nrChannels, desiredChannels);
+        if (ptr == nullptr) {
+            std::cerr << "[Assets] Failed to read pixels! " << assetPath  << std::endl;
+            return false;
+        }
+        texture.SetMultiChannelDataOfFormat(ptr, std::max(desiredChannels, nrChannels), sizeX, sizeY, format);
+        if (uploadToGPU) {
+            texture.UploadNewTextureToGL(true);
+        }
+        // std::cout << "[Assets] Loaded new texture: " << assetPath << std::endl << std::endl;
     }
     return true;
 }
 
-bool AssetManager::LoadCubemapSeparateAs6Texture(Texture& texture, const std::filesystem::path& basePath, i32 format)
+
+bool AssetManager::LoadTextureAtPath(
+            Texture &texture,
+            const std::filesystem::path& path,
+            bool uploadToGPU)
 {
-    std::string formatEnding = ".png";
-    switch(format) {
-        case 1:
-            formatEnding = ".jpg";
-            break;
-        case 2:
-            formatEnding = ".tga";
-            break;
+    i32 sizeX = 0;
+    i32 sizeY = 0;
+    i32 nrChannels = 0;
+    i32 desiredChannels = 4;
+    if (texture.name.empty())
+        texture.name = path.filename().replace_extension().string();
+    texture.isUploaded = false;
+    texture.FreeData();
+
+    std::string assetPath = GetGlobalPathTextures(path);
+    u8* ptr = stbi_load(assetPath.c_str(), &sizeX, &sizeY, &nrChannels, desiredChannels);
+    if (ptr == nullptr) {
+        std::cerr << "[Assets] Failed to read pixels! " << assetPath  << std::endl;
+        return false;
     }
+    texture.SetMultiChannelData(ptr, std::max(desiredChannels, nrChannels), sizeX, sizeY);
+    texture.isUploaded = true;
+    if (uploadToGPU) {
+        texture.UploadNewTextureToGL(true);
+    }
+    std::cout << "[Assets] Loaded new texture: " << assetPath << std::endl << std::endl;
+    return true;
+}
+
+
+
+
+bool AssetManager::LoadCubemapSeparateAs6Texture(Texture& texture, const std::filesystem::path& basePath, const char* format)
+{
+    // switch(format) {
+    //     case Texture::FILE_FORMAT_JPG:
+    //         formatEnding = ".jpg";
+    //         break;
+    //     case Texture::FILE_FORMAT_TGA:
+    //         formatEnding = ".tga";
+    //         break;
+    //     default:
+    //         formatEnding = ".png";
+    //         break;
+    // }
+    std::string formatStr = std::string(format);
     std::vector<std::filesystem::path> list {};
     list.resize(6);
-    list[0] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("nx" + formatEnding) );
-    list[1] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("px" + formatEnding) );
-    list[2] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("py" + formatEnding) );
-    list[3] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("ny" + formatEnding) );
-    list[4] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("nz" + formatEnding) );
-    list[5] = GetGlobalPathTextures( std::filesystem::path(basePath) / ("pz" + formatEnding) );
+    list[0] = GetGlobalPathTextures( std::filesystem::path(basePath) /   (std::string("nx") + formatStr)   );
+    list[1] = GetGlobalPathTextures( std::filesystem::path(basePath) /   (std::string("px") + formatStr)   );
+    list[2] = GetGlobalPathTextures( std::filesystem::path(basePath) /   (std::string("py") + formatStr)   );
+    list[3] = GetGlobalPathTextures( std::filesystem::path(basePath) /   (std::string("ny") + formatStr)   );
+    list[4] = GetGlobalPathTextures( std::filesystem::path(basePath) /   (std::string("nz") + formatStr)   );
+    list[5] = GetGlobalPathTextures( std::filesystem::path(basePath) /   (std::string("pz") + formatStr)   );
     return LoadTextureCubeMap6Face(texture, list);
 }
+
 
 bool AssetManager::LoadTextureCubeMap6Face(Texture& texture, const std::vector<std::filesystem::path>& facePaths) {
     bool didLoad = true;
 
     if (facePaths.size() != 6) {
-        texture.isLoaded = false;
+        texture.isUploaded = false;
         PRINT_ERROR("[Assets] Possible error. Cubemap sides count is not 6");
         return false;
     }
@@ -346,8 +402,8 @@ bool AssetManager::LoadTextureCubeMap6Face(Texture& texture, const std::vector<s
     glBindTexture(GL_TEXTURE_CUBE_MAP, textureID);
 
     texture.graphicsID = textureID;
-    texture.isLoaded = true;
-    texture.SetPixelFormat(Texture::TEX_FORMAT_CUBEMAP);
+    texture.isUploaded = true;
+    texture.SetPixelFormat(Texture::TEX_FORMAT_CUBEMAP_RGB8);
 
     stbi_set_flip_vertically_on_load(false);
 
@@ -377,20 +433,34 @@ bool AssetManager::LoadTextureCubeMap6Face(Texture& texture, const std::vector<s
 
 
 
-void AssetManager::CreateDefaultNormalMap() {
-    constexpr i32 dimensions = 4;
-    Texture& texture = GetNewTextureObject(defaultNormal);
-    texture.GenerateDefaultNormalTexture(dimensions);
-    texture.name = TEXTURE_NAME_DEFAULT_NORMAL;
+bool AssetManager::LoadTextureArray(Texture& textureArray,
+    const std::vector<std::filesystem::path>& relativePaths,
+    i32 format,
+    f32 anisoLevel,
+    bool generateMipmaps) {
+
+    std::vector<Texture> textureBuffer {};
+    textureBuffer.reserve(relativePaths.size());
+    textureBuffer.resize(relativePaths.size());
+    i32 i = 0;
+    for (const auto& path : relativePaths) {
+        auto pathStr = GetGlobalPathTextures(path);
+        i32 width, height, nrChannels;
+        unsigned char* ptr = stbi_load(pathStr.c_str(), &width, &height, &nrChannels, 0);
+        if (ptr == nullptr) {
+            textureBuffer.clear();
+            return false;
+        }
+        auto& texture = textureBuffer[i++];
+        texture.SetMultiChannelDataOfFormat(ptr, nrChannels, width, height, format);
+        texture.isUploaded = true;
+    }
+    textureArray.LoadTextureArray2D(textureBuffer, anisoLevel, generateMipmaps);
+    textureBuffer.clear();
+    return true;
 }
 
-void AssetManager::CreateDefaultWhiteTexture() {
-    constexpr i32 dim = 4;
-    Texture& texture = GetNewTextureObject(defaultWhiteTexture);
-    texture.GenerateDefaultWhiteTexture(dim);
-    texture.name = TEXTURE_NAME_DEFAULT_WHITE;
 
-}
 //endregion
 
 
@@ -410,7 +480,7 @@ Handle AssetManager::FindTextureByName(const char* name) {
         }
         idx++;
     }
-    PRINT_ERROR2("[Assets] 404 Texture: ", name);
+    std::cout << "[Assets] 404 Texture: " << name << std::endl;
     return Handle(0,0);
 }
 
@@ -424,7 +494,7 @@ Handle AssetManager::FindShaderByName(const char* name) {
         }
         idx++;
     }
-    PRINT_ERROR2("[Assets] 404 Shader: ", name);
+    std::cout << "[Assets] 404 Shader: " << name << std::endl;
     return Handle(0,0);
 }
 
@@ -439,7 +509,21 @@ Handle AssetManager::FindMeshByName(const char* name)
         }
         idx++;
     }
-    PRINT_ERROR2("[Assets] 404 Mesh: ", name);
+    std::cout << "[Assets] 404 Mesh: " << name << std::endl;
     return Handle(0,0);
 }
+
+MaterialHandle AssetManager::FindMaterialByName(const char* name) {
+    auto& vec = materials.GetVector();
+    i32 idx = 0;
+    for (auto& obj : vec) {
+        if (std::strncmp(obj.name.c_str(), name, MAX_STRCMP_ITERATIONS) == 0) {
+            return Handle(idx, meshes.GetGenerationFor(idx));
+        }
+        idx++;
+    }
+    std::cout << "[Assets] 404 Material: " << name << std::endl;
+    return Handle(0,0);
+}
+
 // endregion

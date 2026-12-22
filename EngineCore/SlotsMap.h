@@ -68,6 +68,15 @@ public:
         return nullItem;
     }
 
+    T& GetOrMakeNewItem(Handle& handle, bool& outIsNew) {
+        if (!handle.IsEmpty() && IsValid(handle)) {
+            outIsNew = false;
+            return slots[handle.index];
+        }
+        outIsNew = true;
+        return GetNewObjectAndHandle(handle);
+    }
+
     bool IsNullItem(const T& item) const {
         return &item == &nullItem; // Note: requires T to have operator==
     }

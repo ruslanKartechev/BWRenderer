@@ -3,12 +3,24 @@
 #include "cglm/cglm.h"
 #include "MyTypes.h"
 
-typedef struct {
+struct Transform{
     mat4 modelMatrix; // updated every frame or so
     versor rotation; // quaternion
     vec3 position;
     vec3 scale;
-} Transform;
+};
+
+struct PTransform{
+    vec3 position;
+};
+
+
+struct PRTransform{
+    mat4 modelMatrix; // updated every frame or so
+    versor rotation; // quaternion
+    vec3 position;
+};
+
 
 void Transform_UpdateMatrixOnly(mat4& modelMatrix, vec3& position, versor& rotation, vec3& scale);
 

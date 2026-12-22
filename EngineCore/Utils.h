@@ -20,6 +20,8 @@ int TrueMod(int coord, int size);
 
 std::string wchar_to_string(const wchar_t* wide_c_str);
 
+bool iequals(std::string_view a, std::string_view b);
+
 vector4 HexStrToRGBA(std::string hex);
 
 vector4 IntVectorToColor(vector4Int vec);

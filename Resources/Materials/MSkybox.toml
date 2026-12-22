@@ -1,0 +1,22 @@
+Shader = "Skybox"
+PassCameraPosition = true
+PassTime = true
+WriteDepth = true
+RenderMode = 1
+
+
+[Textures]
+[Textures._SKYBOX]
+name = "Skybox.png"
+binding = 0
+format = "cubemap"
+
+
+[Vectors]
+_SUN_POSITION = [1.0, 0.3, 5.0, 0.0]
+_SUN_COLOR = [1.0, 0.87, 0.129, 0]
+
+[Floats]
+_SUN_RADIUS = 0.02
+_SUN_POWER = 150.0
+_BRIGHTNESS = 1.0

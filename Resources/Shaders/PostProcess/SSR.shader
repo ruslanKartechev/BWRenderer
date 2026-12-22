@@ -13,7 +13,7 @@ void main(){
 
 
 ///section Fragment
-layout (location = 0) out vec4 FragColor;
+out vec4 FragColor;
 
 in vec2 v_uv;
 
@@ -146,5 +146,6 @@ void main() {
 
     vec3 finalColor = baseColor + (reflectionColor * reflectionMask * 0.11);
     FragColor = vec4(finalColor, 1.0);
+    FragColor = vec4(1.0);
 }
 ///endsection

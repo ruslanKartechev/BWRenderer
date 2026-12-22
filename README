@@ -1,0 +1,26 @@
+
+
+Texture Formats for materials:
+
+TEX_FORMAT_RGBA32 =        0    "default"
+TEX_FORMAT_R32 =           1    "r32"
+TEX_FORMAT_NORMAL_RGB8 =   2    "normal"
+TEX_FORMAT_CUBEMAP_RGB8 =  3    "cubemap"
+TEX_FORMAT_CUBEMAP_HDR =   4    "cubemap_hdr"
+TEX_FORMAT_sRGB =          5    "sRGB"
+TEX_FORMAT_sRGBA =         6    "sRGBA"
+
+
+
+Meshes rendered with default 3D shader require 4 vertex attributes:
+- vec3 position
+- vec2 uv
+- vec3 normal
+- vec3 tangent
+
+
+
+
+
+
+

@@ -1,26 +1,55 @@
 
- LODS = 3
- peakLevel = 60
- elevatedLevel = 30
- waterLevel = 3
- octaves = 8
- persistence = 0.5
- seed = 1
- erosionFactor = 1.25
- rockSteepness = 0.15
- temperatureCold = 0.22
- temperatureNormal = 0.65
- temperatureHot = 1.0
- moistureDry = 0.22
- moistureNormal = 0.65
- moistureWet = 1.0
+temperatureNoiseLayers = [
+    [137.0,   0.0008, 1.00],
+    [-412.0,  0.0085, 0.18],
+]
 
-[TemperatureMap]
-temperatureMapOctaves = 4
-temperatureMapPersistence = 0.45
-temperatureMapSeed = 3
+moistureNoiseLayers = [
+    [-619.0,  0.0010, 1.00],
+    [283.0,   0.0072, 0.11],
+]
 
-[MoistureMap]
-moistureMapOctaves = 4
-moistureMapPersistence = 0.45
-moistureMapSeed = 5
+
+
+heightScale = 100.0
+LODS = 3
+seed = 1
+
+waterLevel = 0.0
+elevatedLevel = 65.0
+peakLevel = 125.0
+# Temperature thresholds in Celsius (mapped from [0, 1] to [-15, 35])
+temperatureCold = 0.0
+temperatureNormal = 18.0
+temperatureHot = 26.0
+# Moisture thresholds in [0, 1] range
+moistureDry = 0.32
+moistureNormal = 0.65
+moistureWet = 0.85
+
+
+TEMP_MIN_CELSIUS = -15.0
+TEMP_MAX_CELSIUS = 35.0
+TEMP_SEED_OFFSET = 3
+MOISTURE_SEED_OFFSET = 7
+ALTITUDE_COOLING_C = 20.0
+
+WATER_LEVEL_NORM = 0.26
+RIVER_BED_HEIGHT = 0.15
+RIVER_HALF_WIDTH = 0.012 # Flat riverbed core
+RIVER_BANK_WIDTH = 0.06 # Smooth transition up to surrounding terrain
+RIVER_WARP_FREQ = 0.0125
+RIVER_WARP_STRENGTH = 65.0  # World-unit meander displacement
+MAX_MOUNTAIN_BOOST = 0.42
+PLAINS_DETAIL_AMP = 0.135
+
+RIVER_BIOME_THRESHOLD = 0.35 # riverMask value where riverbed/bank sand begins
+SHORE_HEIGHT_MARGIN_NORM = 0.025 # Beach band above WATER_LEVEL_NORM
+EROSION_MOUNTAIN_MAX = 0.42 # erosion01 below this is mountainous terrain
+EROSION_PLAINS_MIN = 0.58 # erosion01 above this is flat plains terrain
+
+
+dirty = true
+fixTerrain = true
+fixTexture = true
+

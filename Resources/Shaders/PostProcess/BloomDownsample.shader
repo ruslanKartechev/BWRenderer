@@ -21,18 +21,17 @@ in vec2 v_uv;
 uniform sampler2D u_InputTexture;
 uniform vec2 u_TexelSize;
 
-// Standard Gaussian weights
-const float W0 = 0.125;
-const float W1 = 0.03125;
-const float W2 = 0.0625;
-const float W3 = 0.125;
+
+const float W0 = 0.125; // Gaussian weight
+const float W1 = 0.03125; // Gaussian weight
+const float W2 = 0.0625; // Gaussian weight
+const float W3 = 0.125; // Gaussian weight
 
 vec3 Sample(){
     float x = u_TexelSize.x;
     float y = u_TexelSize.y;
-    // sampling 13 neighbours
     vec3 center = texture(u_InputTexture, vec2(v_uv.x, v_uv.y)).rgb;
-
+    // 13 Taps (makes sens when drawn on paper)
     vec3 a = texture(u_InputTexture, vec2(v_uv.x - 2.0 * x,  v_uv.y + 2.0 * y)).rgb;
     vec3 b = texture(u_InputTexture, vec2(v_uv.x,            v_uv.y + 2.0 * y)).rgb;
     vec3 c = texture(u_InputTexture, vec2(v_uv.x + 2.0 * x,  v_uv.y + 2.0 * y)).rgb;

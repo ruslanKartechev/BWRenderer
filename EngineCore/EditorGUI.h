@@ -29,9 +29,9 @@ private:
 
     void DrawDebugMenuBar();
 
-    void DrawProjectSettings(bool* isOpen);
+    static void DrawProjectSettings(bool* isOpen);
 
-    void DrawGraphicsSettings(bool* isOpen);
+    static void DrawGraphicsSettings(bool* isOpen);
     
     void Close(bool* isOpen);
 

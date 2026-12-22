@@ -239,13 +239,33 @@ bool ProgramWindow::CreateNativeWindowOpenGL(){
         hInst, nullptr);
     HDC dummyDc = GetDC(dummyWnd);
 
+    PIXELFORMATDESCRIPTOR formatDescriptorDummy =
+    {
+        sizeof(PIXELFORMATDESCRIPTOR),
+        1,
+        PFD_SUPPORT_OPENGL, // Flags
+        PFD_TYPE_RGBA,  // The kind of framebuffer
+        COLOR_BUFFER_BITS,  // Colordepth of the framebuffer.
+        0, 0, 0, 0, 0, 0,
+        0,
+        0,
+        0,
+        0, 0, 0, 0,
+        0,  // Number of bits for the depth-buffer
+        0,   // Number of bits for the stencil-buffer
+        0,   // Number of Aux buffers in the framebuffer.
+        PFD_MAIN_PLANE,
+        0,
+        0, 0, 0
+    };
+
     // Pixel format struct to connect openGL context with win32.window
     PIXELFORMATDESCRIPTOR formatDescriptor =
     {
         sizeof(PIXELFORMATDESCRIPTOR),
         1,
         PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER, // Flags
-        PFD_TYPE_RGBA,  // The kind of framebuffer. RGBA or palette.
+        PFD_TYPE_RGBA,  // The kind of framebuffer
         COLOR_BUFFER_BITS,  // Colordepth of the framebuffer.
         0, 0, 0, 0, 0, 0,
         0,
@@ -260,15 +280,14 @@ bool ProgramWindow::CreateNativeWindowOpenGL(){
         0, 0, 0
     };
 
-    int win32PixelFormat = ChoosePixelFormat(dummyDc, &formatDescriptor);
-    SetPixelFormat(dummyDc, win32PixelFormat, &formatDescriptor);
+    int dummyWindowFormat = ChoosePixelFormat(dummyDc, &formatDescriptorDummy);
+    SetPixelFormat(dummyDc, dummyWindowFormat, &formatDescriptorDummy);
 
     HGLRC dummyRC = wglCreateContext(dummyDc);
     wglMakeCurrent(dummyDc, dummyRC);
 
     // Modern context creation Function
-    auto contextBuilderFunc
-    = (ContextBuildFunc)wglGetProcAddress("wglCreateContextAttribsARB");
+    auto contextBuilderFunc = (ContextBuildFunc)wglGetProcAddress("wglCreateContextAttribsARB");
 
     // Destroying temporary dummy window
     wglMakeCurrent(dummyDc, nullptr);
@@ -282,7 +301,7 @@ bool ProgramWindow::CreateNativeWindowOpenGL(){
         return false;
     }
 
-    // --- REAL MAIN WINDOW CREATION ---
+    // --- REAL MAIN WINDOW ---
     WNDCLASSEX wc = {
         sizeof(WNDCLASSEX),
         CS_OWNDC, WinProcFunc,
@@ -327,8 +346,8 @@ bool ProgramWindow::CreateNativeWindowOpenGL(){
         return false;
     }
 
-    int mainPixelFormatWin32 = ChoosePixelFormat(mainDc, &formatDescriptor);
-    SetPixelFormat(mainDc, mainPixelFormatWin32, &formatDescriptor);
+    int pixelFormatMainWin = ChoosePixelFormat(mainDc, &formatDescriptor);
+    SetPixelFormat(mainDc, pixelFormatMainWin, &formatDescriptor);
 
     // Define OpenGL version as a [OPENGL_VERSION_MAJ, OPENGL_VERSION_MIN]
     int contextAttribs[] = {
@@ -340,7 +359,6 @@ bool ProgramWindow::CreateNativeWindowOpenGL(){
     HGLRC mainRC = contextBuilderFunc(mainDc, NULL, contextAttribs);
     wglMakeCurrent(mainDc, mainRC);
 
-    std::cout << "Calling to init glad\n";
     if (gladLoadGLLoader((GLADloadproc)GetAnyGLFuncAddress) == 0) {
         std::cerr << "Failed to initialize GLAD" << std::endl;
         return false;
@@ -353,9 +371,9 @@ bool ProgramWindow::CreateNativeWindowOpenGL(){
         SetWindowTextA(mainHwnd, name);
     }
 
-    vector4Int captionColor = vector4Int(24, 30, 24);
-    vector4Int textColor = vector4Int(100, 250, 120);
-    vector4Int borderColor = vector4Int(0,0,0);
+    auto captionColor = vector4Int(24, 30, 24);
+    auto textColor    = vector4Int(240, 210, 140);
+    auto borderColor  = vector4Int(0,0,0);
     ApplyTitleBarStyle(true, captionColor, textColor, borderColor);
 
     ShowWindow(mainHwnd, SW_SHOW);

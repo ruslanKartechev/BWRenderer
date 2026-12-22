@@ -1,0 +1,29 @@
+Shader = "GrassPlacement"
+PassCameraPosition = true
+PassTime = true
+WriteDepth = false
+RenderMode = 4 #Compute
+
+[Textures]
+[Textures._HeightMap]
+name = "proc_height_map"
+binding = 0
+[Textures._BiomeMap]
+name = "proc_biome_map"
+binding = 1
+
+[Vectors]
+_TerrainSize = [1024, 1024, 90.0, 0.0]
+
+[Floats]
+GRASS_DENSITY = 6
+CLUSTER_PULL_STR = 0.06
+CLUSTER_VORONOI_FREQ = 0.08
+GRID_JITTER = 0.9
+COLOR_VAR_FREQ = 0.104512
+FLOWER_CHANCE = 0.03
+
+CULLING_RADIUS = 3
+CULLING_RADIUS_FLOWER = 4.5
+
+

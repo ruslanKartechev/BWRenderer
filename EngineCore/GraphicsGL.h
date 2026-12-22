@@ -17,12 +17,18 @@ struct RenderTarget {
     /// G-Buffer for deferred pipeline. Main render buffer for forward pipeline
     GLuint mainFB;
     GLuint depthTexture;
-    GLuint colorTexture;
-    GLuint normalTexture;
+    GLuint colorTexture; // r,g,b, ssr
+    GLuint normalTexture; // dx, dy, dz, translucency
+    GLuint ormTexture; // AO, Roughness, Metallic, empty
 
     // GLuint rbo;
     GLuint quadVAO;
     GLuint quadVBO;
+
+    u32 directionalLightsSSBO;
+    u32 pointLightsSSBO;
+    u32 spotLightsSSBO;
+
 };
 
 struct BloomMipmap {
@@ -46,6 +52,21 @@ struct PostProcessStack {
 };
 
 
+struct RenderFrameData {
+    i32 shaderCalls {0};
+    u32 currentSkyboxTex {0};
+
+    std::vector<GPUDirectionalLight> visibleDirLights {};
+    std::vector<GPUPointLight>       visiblePointLights {};
+    std::vector<GPUSpotLight>        visibleSpotLights {};
+};
+
+
+constexpr i32 MAX_DIRECTIONAL_LIGHTS = 4;
+constexpr i32 MAX_POINT_LIGHTS = 2048;
+constexpr i32 MAX_SPOT_LIGHTS = 2048;
+
+
 // region Materials
 void GL_InitMaterialProperties(Material& material, AssetManager& assets);
 void GL_InitDefaultMaterials(AssetManager& assets);
@@ -67,10 +88,6 @@ void GL_AllocateGraphicsTerrain(Terrain& terrain);
 
 void GL_InitInstanceBuffer(InstanceBuffer& buffer);
 void GL_InitVegetationBuffer(VegetationBuffer& buffer, u32 bufferMaxLengthInUnits);
-
-void GL_UpdateFloatProperty(Shader& shader, const char* name, const f32 value);
-void GL_UpdateVector3Property(Shader& shader, const char* name, const vec3 value);
-void GL_UpdateVector4Property(Shader& shader, const char* name, const vec4 value);
 
 void GL_Windows_EndFrame(Engine& engine);
 // endregion

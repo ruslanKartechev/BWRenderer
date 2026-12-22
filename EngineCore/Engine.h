@@ -6,10 +6,14 @@
 #include "FileWatcher.h"
 #include "EditorGUI.h"
 #include "Script.h"
+#include <filesystem>
+#include "GraphicsSettings.h"
 
 class Engine {
 
 public :
+
+
 // region overrides
     Engine(Engine &other) = delete;
     void operator=(const Engine &) = delete;
@@ -25,10 +29,11 @@ public :
 
 
 // region Core Components
-    AssetManager assetManager = {};
-    FileWatcher fileWatcher = {};
-    ProjectSettings projectSettings = {};
-    GraphicsSettings graphicsSettings = {};
+    AssetManager assets {};
+    FileWatcher fileWatcher {};
+    ProjectSettings projectSettings {};
+    GraphicsSettings graphicsSettings {};
+    RendererViewMode renderViewMode {};
 
     EditorGUI gui = {};
     std::vector<Script> scripts = {};
@@ -40,17 +45,41 @@ public :
 //endregion
 
 
+
 // region Static
     static void FetchProjectPaths();
 //endregion
 
-    //region Settings
+
+
+//region Settings
     void LogProjectSettings(ProjectSettings& settings) const;
     void LogGraphicsSettings(GraphicsSettings& settings) const;
 
     void SaveProjectSettings() const;
     void SaveGraphicsSettings() const;
-    //endregion
+//endregion
+
+
+
+//region Parsing
+    bool ReadAndParseTerrainConfig(const std::string& path);
+    bool ReadAndParseWindConfig(const std::string& path);
+//endregion
+
+
+//region Materials
+    void TrackMaterial(Material& material);
+    void TrackMaterialHandle(MaterialHandle material);
+    void TrackMaterialName(std::string materialName);
+
+    Handle LoadAndTrackMaterial(const char* matName);
+
+    void ReloadMaterial(Material& material);
+    void ReloadMaterial(MaterialHandle handle);
+    void ReloadMaterial(std::string materialName);
+//endregion
+
 
     void InitEngine(std::shared_ptr<ProgramWindow> window);
 
@@ -58,7 +87,7 @@ public :
     bool UpdateShadersList(bool forceAll);
     void ReassignShaderHandles();
 
-    bool LoadSkybox(Skybox& skybox, const std::string& textureName, bool setAsDefaultSkybox);
+    bool LoadSkybox(Skybox& skybox, const std::string& materialName, bool setAsDefaultSkybox);
     void LoadDefaultTextures();
     void LoadDefaultMeshes();
 
@@ -82,7 +111,6 @@ private:
     void ScriptsUpdate();
 //endregion
 
-
 //region FrameFlow
     void StartFrame();
     void RunSingleLoop();
@@ -93,13 +121,24 @@ private:
 //region Utils
     bool ReloadProjectSettings();
     bool ReloadGraphicsSettings();
-    bool ReloadShader(std::string shaderName);
+    bool OnShaderReloaded(std::string name);
+    void OnMaterialReloaded(const std::string& fullPath);
 //endregion
 
 //region Other init staff
     void InitCamera();
     void InitLights();
 // endregion
+
+    //region Defaults
+    void CreateDefaultNormalMap();
+    void CreateDefaultWhiteTexture();
+    void CreateDefaultORM();
+
+    void VerifyLightingModelMandatoryProperties(Material& material) const;
+    TextureHandle GetDefaultTextureHandle(const std::string& str) const;
+    Handle CreateORMTexture();
+    //endregion
 
 };
 

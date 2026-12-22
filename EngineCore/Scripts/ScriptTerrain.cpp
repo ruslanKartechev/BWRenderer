@@ -1,7 +1,8 @@
 #define USE_TEMPERATURE_MOISTURE_TEXTURES
 #include "ScriptTerrain.h"
 #include <iostream>
-#include "imgui.h"
+
+#include "FileParser.h"
 #include "../Handle.h"
 #include "../Material.h"
 #include "../GraphicsGL.h"
@@ -17,120 +18,50 @@
 
 //region Constants
 constexpr f32 LightDebugScale = .25f;
-constexpr i32 NoiseSizeX = 1024;
 constexpr f32 GRASS_BASE_HEIGHT = 1.0f;
 constexpr f32 FLOWER_HEIGHT = 1.1f;
-constexpr i32 TERRAIN_WORLD_SIZE = 512;
+constexpr i32 TERRAIN_SIZE = 512 * 3;
 //endregion
 
 
-static MaterialHandle h_mat_Floor;
-static MaterialHandle h_mat_Table;
 static MaterialHandle h_mat_Metal;
 static MaterialHandle h_mat_Tree;
-static MaterialHandle h_mat_Terrain;
 
 static MeshHandle hMeshTable = {};
 static MeshHandle hMeshTree = {};
 static MeshHandle hMeshLamp = {};
 
-static Handle hDebugQuadUI;
-
-const char* noiseTexName = "terrain_height_map";
-const char* splatMapTexName = "terrain_splat_map";
-
-static TextureHandle h_sandTex;
-static TextureHandle h_grassTex;
-static TextureHandle h_rockTex;
-static TextureHandle h_snowTex;
-static TextureHandle h_flowerPalette;
-static TextureHandle h_WindMap;
-
 static Handle h_grassBuffer;
-static Handle h_flowerBuffer;
-
 
 static bool didGenTerrain;
 static f32 terrainYPositon = 0.0f;
 
-static i32 textureOffsetX = 0;
-static i32 textureOffsetY = 0;
+const char* proc_blade_normal_map = "proc_blade_normal_map";
+const char* proc_wind_map = "proc_wind_map";
+const char* proc_height_map = "proc_height_map";
+const char* proc_biome_map = "proc_biome_map";
+const char* proc_temp_map = "proc_temp_map";
+const char* proc_moisture_map = "proc_moisture_map";
+const char* proc_flower_normal_map = "proc_flower_normal_map";
+
+
+static bool DO_BUILD_TERRAIN = false;
+static bool DO_BUILD_GRASS = true;
+
 
 
 static std::shared_ptr<InstanceBuffer> treesInstanceBuffer = std::make_shared<InstanceBuffer>();
 
 
-void LoadMaterials(AssetManager& assets) {
-    // Floor
-    {
-        Handle handleBase{};
-        Handle handleNormal{};
-        Texture& tex = assets.textures.GetNewObjectAndHandle(handleBase);
-        Texture& texNormal = assets.textures.GetNewObjectAndHandle(handleNormal);
-        assets.LoadTextureAtPath(tex, std::filesystem::path("tile_concrete.png"), true);
-        assets.LoadTextureAtPath(texNormal, std::filesystem::path("tile_concrete_normal.jpg"), true);
-
-        auto& material = assets.materials.GetNewObjectAndHandle(h_mat_Floor);
-        GL_InitMaterialParametersDefault3D(material, assets);
-        constexpr float c = 0.25f;
-        material.SetVectorDefinition(ID_ColorTint, {c,c,c, 1.0});
-        material.SetFloatDefinition(ID_Smoothness, .5f);
-        material.SetFloatDefinition(ID_SSR_POWER, 1.0f);
-
-        material.SetTextureDefinition(ID_BASE_MAP, handleBase, 0);
-        material.SetTextureDefinition(ID_NORMAL_MAP, handleNormal, 1);
-        material.SetVectorDefinition(ID_BASE_MAP_TO, {8.0f, 8.0f, 0.0f, 0.0f});
-        GL_InitMaterialProperties(material, assets);
-    }
-    // Table
-    {
-        Handle handleBase{};
-        Handle handleNormal{};
-        Texture& tex = assets.textures.GetNewObjectAndHandle(handleBase);
-        Texture& texNormal = assets.textures.GetNewObjectAndHandle(handleNormal);
-        assets.LoadTextureAtPath(tex, std::filesystem::path("PicnicTable_MTL_baseColor.png"), true);
-        assets.LoadTextureAtPath(texNormal, std::filesystem::path("PicnicTable_MTL_normal.png"), true);
+static f32 debugTextureSize = 240;
+static f32 debugTexturePosY = 10;
+static f32 debugTexturePosX = 10;
+static f32 debugTextureSpacingX = 20;
+std::vector<Handle> uiHandles {};
 
 
-        auto& material = assets.materials.GetNewObjectAndHandle(h_mat_Table);
-        GL_InitMaterialParametersDefault3D(material, assets);
-        material.SetVectorDefinition(ID_ColorTint, {0.75f, 0.45f, 0.45f, 1.0});
-        material.SetFloatDefinition(ID_Smoothness, .25f);
 
-        material.SetTextureDefinition(ID_BASE_MAP, handleBase, 0);
-        material.SetTextureDefinition(ID_NORMAL_MAP, handleNormal, 1);
-        GL_InitMaterialProperties(material, assets);
-    }
-    // Metallic
-    {
-        std::cout << "Metallic material init" << std::endl;
-        auto& material = assets.materials.GetNewObjectAndHandle(h_mat_Metal);
-        GL_InitMaterialParametersDefault3D(material, assets);
-
-        material.SetFloatDefinition(ID_Smoothness, 0.8f);
-
-        constexpr float shade = .25f;
-        material.SetVectorDefinition(ID_ColorTint, {shade, shade, shade, 1.0});
-        material.SetVectorDefinition(ID_BASE_MAP_TO, {1.0f, 1.0f, 0.0f, 0.0f});
-        GL_InitMaterialProperties(material, assets);
-    }
-    // Tree mat 1
-    {
-        Handle handleBase{};
-        Texture& tex = assets.textures.GetNewObjectAndHandle(handleBase);
-        assets.LoadTextureAtPath(tex, std::filesystem::path("TAI_Atlas_1A.tga"), true);
-        auto& material = assets.materials.GetNewObjectAndHandle(h_mat_Tree);
-        material.shaderName = "Tree";
-
-        material.SetFloatDefinition(ID_ALPHA_CLIP_VALUE, .5f);
-        material.SetVectorDefinition(ID_ColorTint, {0.99f, 0.99f, 0.99f, 1.0});
-        material.SetTextureDefinition(ID_BASE_MAP, handleBase, 0);
-        GL_InitMaterialProperties(material, assets);
-    }
-
-}
-
-
+//region Placing normal objects in the scene
 void LoadMeshes(AssetManager& assets) {
     std::vector<ObjectDefinition> definitions = {};
     // Table
@@ -154,82 +85,108 @@ void LoadMeshes(AssetManager& assets) {
 }
 
 
-Handle AddNewCustomObject_SingleMesh(std::string&& name, GameScene& scene,
-                    Handle hMesh, Handle hMaterial,
-                    vec3 pos, vec3 rot, vec3 scale) {
+void PlaceIsland(AssetManager& assets, GameScene& scene, f32 width, vec3 rootPos, Handle floorMatHandle) {
 
-    Handle hObject = scene.NewObject_SingleSubMesh(name.c_str(), hMesh, pos, rot, scale, hMaterial);
-    scene.activeWorldHandles.push_back(hObject);
-    return hObject;
+    auto matPole = assets.FindMaterialByName("MPole");
+    auto matTable = assets.FindMaterialByName("MTable");
+    vec3 tableRot = {-90.0f, 0.0f, 0.0f};
+    const f32 tableScale = 0.02f;
+    vec3 scaleTables = {tableScale,tableScale,tableScale};
+    vec3 rot = {0.0f, 0.0f, 0.0f};
+    vec3 pos = {0.0f, -width/2+1, 0.0f};
+    vec3 floorScale = {width, width, width};
+    const f32 poleScale = 0.015f;
+    vec3 scalePole = {poleScale,poleScale,poleScale};
+
+
+    glm_vec3_add(pos, rootPos, pos);
+    scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Fl", assets.meshCube, pos, rot, floorScale, floorMatHandle));
+    pos[1] = 1.0f;
+    scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Table", hMeshTable, pos, tableRot, scaleTables, matTable));
+
+    pos[1] = 4.0f;
+    f32 hw = width / 2 -1.0f;
+    vec3 c1 = {-hw, 0, hw};
+    vec3 c2 = {hw, 0, hw};
+    vec3 c3 = {hw, 0, -hw};
+    vec3 c4 = {-hw, 0, -hw};
+    glm_vec3_add(pos, c1, c1);
+    glm_vec3_add(pos, c2, c2);
+    glm_vec3_add(pos, c3, c3);
+    glm_vec3_add(pos, c4, c4);
+
+    scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Pole", hMeshLamp, c1, rot, scalePole, matPole));
+    scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Pole", hMeshLamp, c2, rot, scalePole, matPole));
+    scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Pole", hMeshLamp, c3, rot, scalePole, matPole));
+    scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Pole", hMeshLamp, c4, rot, scalePole, matPole));
 }
 
 
-void PlaceDefaultShapes(AssetManager& assets, GameScene& scene) {
-    float posGeomZ = -2.5f;
-    float posGeomX = -7.0f;
-    float posGeomXStep = 2.5f;
-   // cube 1
-    {
-        vec3 pos = {posGeomX, 1.0f, posGeomZ};
-        vec3 rot = {0.0f, 0.0f, 0.0f};
-        vec3 scale = {1.0f, 2.0f, 1.0f};
-        Handle objHandle = scene.NewObject_SingleSubMesh("Cube FL", assets.meshCube, pos, rot, scale, h_mat_Metal);
-        scene.activeWorldHandles.push_back(objHandle);
+void PlaceObjectsToScene(AssetManager& assets, GameScene& scene) {
+    auto matPole = assets.FindMaterialByName("MPole");
+    auto matTable = assets.FindMaterialByName("MTable");
+    vec3 tableRot = {-90.0f, 0.0f, 0.0f};
+    const f32 tableScale = 0.02f;
+    vec3 scaleTables = {tableScale,tableScale,tableScale};
+    vec3 rot = {0.0f, 0.0f, 0.0f};
+    vec3 pos = {0.0f, 0.0f, 0.0f};
+    const f32 poleScale = 0.015f;
+    vec3 scalePole = {poleScale,poleScale,poleScale};
+
+    const f32 floorScale = 24.0f;
+    SET_VEC3(pos, 0.0, -1.0f, 12.0f);
+    PlaceIsland(assets, scene, floorScale, pos, assets.FindMaterialByName("MFloor1"));
+
+    SET_VEC3(pos, -24.0, -1.0f, -12.0f);
+    PlaceIsland(assets, scene, floorScale, pos, assets.FindMaterialByName("MFloor2"));
+
+    SET_VEC3(pos, 24.0, -1.0f, -12.0f);
+    PlaceIsland(assets, scene, floorScale, pos, assets.FindMaterialByName("MFloor3"));
+
+    SET_VEC3(pos, 0.0, -1.0f, -36.0f);
+    PlaceIsland(assets, scene, floorScale, pos, assets.FindMaterialByName("MReflective"));
+
+    // Light Poles
+    for (i32 i = 0; i < 20; i++) {
+        SET_VEC3(pos, 0.0, 5.0f, +45.0f + i * 15.0f);
+        scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Pole", hMeshLamp, pos, rot, scalePole, matPole));
     }
-    posGeomX += posGeomXStep;
-    // cube 2
-    {
-        vec3 pos = {posGeomX, 0.5f, posGeomZ};
-        vec3 rot = {0.0f, 0.0f, 0.0f};
-        vec3 scale = {1.0f, 1.0f, 1.0f};
-        Handle objHandle = scene.NewObject_SingleSubMesh("Cube RR", assets.meshCube ,pos, rot, scale, assets.materialDefault3d);
-        scene.activeWorldHandles.push_back(objHandle);
+    // Tables
+    for (i32 i = 0; i < 15; i++) {
+        SET_VEC3(pos, -15.0, 0.5f, +45.0f + i * 15.0f);
+        scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Table", hMeshTable, pos, tableRot, scaleTables, matTable));
+        SET_VEC3(pos, +15.0, 0.5f, +45.0f + i * 15.0f);
+        scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Table", hMeshTable, pos, tableRot, scaleTables, matTable));
     }
-    posGeomX += posGeomXStep;
-    // Pyramid
-    {
-        vec3 pos = {posGeomX, .5f, posGeomZ};
-        vec3 rot = {0.0f, 0.0f, 0.0f};
-        vec3 scale = {1.0f, 1.0f, 1.0f};
-        Handle objHandle = scene.NewObject_SingleSubMesh("Pyramid", assets.meshPyramid, pos, rot, scale, assets.materialDefault3d);
-        scene.activeWorldHandles.push_back(objHandle);
-    }
-    posGeomX += posGeomXStep;
-    // Sphere 1
-    {
-        vec3 pos = {posGeomX, .5f, posGeomZ};
-        vec3 rot = {0.0f, 0.0f, 0.0f};
-        vec3 scale = {1.0f, 1.0f, 1.0f};
-        Handle objHandle = scene.NewObject_SingleSubMesh("Sphere", assets.meshSphere, pos, rot, scale, h_mat_Metal);
-        scene.activeWorldHandles.push_back(objHandle);
-    }
-    posGeomX += posGeomXStep;
-    // Sphere 2
-    {
-        vec3 pos = {posGeomX, .5f, posGeomZ};
-        vec3 rot = {0.0f, 0.0f, 0.0f};
-        vec3 scale = {1.0f, 1.0f, 1.0f};
-        Handle objHandle = scene.NewObject_SingleSubMesh("Sphere", assets.meshSphere, pos, rot, scale, assets.materialDefault3d);
-        scene.activeWorldHandles.push_back(objHandle);
-    }
-    posGeomX += posGeomXStep;
-    // Capsule
-    {
-        vec3 pos = {posGeomX, 1.0f, posGeomZ};
-        vec3 rot = {0.0f, 0.0f, 0.0f};
-        vec3 scale = {1.0f, 1.0f, 1.0f};
-        Handle objHandle = scene.NewObject_SingleSubMesh("capsule", assets.meshCapsule, pos, rot, scale, assets.materialDefault3d);
-        scene.activeWorldHandles.push_back(objHandle);
-    }
-    posGeomX += posGeomXStep;
-    // Donut
-    {
-        vec3 pos = {posGeomX, 1.0f, posGeomZ};
-        vec3 rot = {0.0f, 0.0f, 0.0f};
-        vec3 scale = {1.0f, 1.0f, 1.0f};
-        Handle objHandle = scene.NewObject_SingleSubMesh("donut", assets.meshDonut, pos, rot, scale, h_mat_Metal);
-        scene.activeWorldHandles.push_back(objHandle);
-    }
+    // {
+    //     vec3 erot;
+    //     vec3 epos;
+    //     vec3 scale;
+    //     SET_VEC3(epos, 0.0, 2.8f, 10.f);
+    //     SET_VEC3(erot, 0.0, 0.0f, 0.0f);
+    //     SET_VEC3(scale, 1.0, 1.0f, 1.0f);
+    //     scene.activeWorldHandles.push_back(scene.NewObject_SingleSubMesh("Emissive", assets.meshSphere, epos, erot, scale, assets.FindMaterialByName("MEmission")));
+    // }
+}
+
+//endregion
+
+
+
+void AddDebugUIObj(Engine& engine, TextureHandle textureHandle, MaterialHandle materialHandle, float tint) {
+    Handle uiHandle {};
+    UIObject& obj = engine.scene.uiObjects.GetNewObjectAndHandle(uiHandle);
+
+    obj.hMainTex = textureHandle;
+    obj.hMaterial = materialHandle;
+    obj.shadeTint = tint;
+    SET_VEC2(obj.position, debugTexturePosX, debugTexturePosY);
+    SET_VEC2(obj.size, debugTextureSize, debugTextureSize);
+    debugTexturePosX += debugTextureSize + debugTextureSpacingX;
+
+    uiHandles.push_back(uiHandle);
+    engine.scene.activeUIHandles.push_back(uiHandle);
+    GL_AllocateGUIQuad(obj);
 }
 
 
@@ -242,211 +199,161 @@ void UpdateTerrainYPos(GameScene& scene) {
 
 
 
-void PlaceObjectsToScene(AssetManager& assets, GameScene& scene) {
-    //Floor
-    {
-        vec3 pos = {0.0, -1.0f, 0.0f};
-        vec3 rot = {0.0f, 0.0f, 0.0f};
-        vec3 scale = {32.0f, 1.0f, 32.0f};
-        Handle objHandle = scene.NewObject_SingleSubMesh("FloorPlane", assets.meshCube, pos, rot, scale, h_mat_Floor);
-        scene.activeWorldHandles.push_back(objHandle);
-        printf("Floor \n\n");
-    }
-}
 
+static void GenerateFlowersCombinedMesh(CombinedMesh& uberMesh, Texture& normalMapAtlas) {
+    constexpr i32 Count = 4;
+    constexpr i32 NormalMapSize = 256;
 
-
-
-static void UpdateGrassPlacement(GameScene& scene, AssetManager& assets) {
-    if (h_grassBuffer.IsEmpty()) {
-        return;
-    }
-    VegetationBuffer& buffer = scene.vegetationBuffers.GetItemRef(h_grassBuffer);
-    Material& compMat = assets.materials.GetItemRef(buffer.computeMaterial);
-    Shader& shader = assets.shaders.GetItemRef(compMat.shaderHandle);
-    Transform& camTr = scene.GetCameraTransform();
-    vec3 origin {};
-    scene.terrain.GetVertexOriginPosition(camTr.position, origin);
-    GL_UpdateFloatProperty(shader, "_TerrainSize", scene.terrain.worldSize);
-    GL_UpdateVector3Property(shader, "_TerrainOrigin", origin);
-
-}
-
-static void GenerateFlowersCombinedMesh(CombinedMesh& uberMesh) {
+    std::vector<Texture> normalTextures {};
+    normalTextures.resize(Count);
     // Grass
     {
         GrassGenerationArgs config{};
         config.height = GRASS_BASE_HEIGHT;
         config.width = 0.016f;
         config.widthBase = 0.028f;
-        config.stepsCount = 5;
-        config.topPointXLerp = 0.7f;
+        config.stepsCount = 7;
+        config.topPointXLerp = 0.5f;
         Mesh grassMesh {};
         VegetationGenerator::GenerateGrassBlade(grassMesh, config);
         Mesh_AddIntoCombined(uberMesh, grassMesh);
+        VegetationGenerator::GenerateBladeNormalMap(normalTextures[0], NormalMapSize);
     }
-    // Flower 1
+    // Flower 1 GenerateTulip
     {
         GrassGenerationArgs config{};
-        Mesh mesh {};
         config.height = FLOWER_HEIGHT;
+        config.width = 0.016f;
+        config.widthBase = 0.028f;
+        config.stepsCount = 7;
+        config.topPointXLerp = 0.5f;
+        Mesh mesh {};
         VegetationGenerator::GenerateTulip(mesh, config);
         Mesh_AddIntoCombined(uberMesh, mesh);
+        VegetationGenerator::GenerateTulipNormalMap(config, normalTextures[1], NormalMapSize, 2);
     }
-    // Flower 2
+    // Flower 2 GenerateRose
     {
         GrassGenerationArgs config{};
         config.height = FLOWER_HEIGHT;
+        config.width = 0.016f;
+        config.widthBase = 0.028f;
+        config.stepsCount = 7;
+        config.topPointXLerp = 0.5f;
         Mesh mesh {};
         VegetationGenerator::GenerateRose(mesh, config);
         Mesh_AddIntoCombined(uberMesh, mesh);
+        VegetationGenerator::GenerateRoseNormalMap(config, normalTextures[2], NormalMapSize, 2);
     }
-    // Flower 3
+    // Flower 3 GenerateDaisy
     {
         GrassGenerationArgs config{};
         config.height = FLOWER_HEIGHT;
+        config.width = 0.016f;
+        config.widthBase = 0.028f;
+        config.stepsCount = 7;
+        config.topPointXLerp = 0.5f;
         Mesh mesh {};
         VegetationGenerator::GenerateDaisy(mesh, config);
         Mesh_AddIntoCombined(uberMesh, mesh);
+        VegetationGenerator::GenerateDaisyNormalMap(config, normalTextures[3], NormalMapSize, 2);
     }
+    normalMapAtlas.CombineTexturesIntoAtlas(normalTextures, 2);
 
-}
-
-
-static void InitFlowerTextures(AssetManager& assets) {
-    auto& texture = assets.textures.GetNewObjectAndHandle(h_flowerPalette);
-    bool didLoad = assets.LoadTextureAtPath(texture, "palette.png", true);
-    if (didLoad == false) {
-        std::cerr << "failed to load palette texture" << std::endl;
-    }
+    normalTextures.clear();
 }
 
 
 
-static void InitWindMap(GameScene& scene, AssetManager& assets, i32 worldSize) {
-    std::vector<TilingWave> waves = {
-        {2, 2,   .25f, 0.25f },    // Main gust: 1 full wave across X and Y
-        {4, 4,   1.5f, 1.5f },    // Medium break-up: 2 waves backwards on X, 1 on Y
-    };
+static void UpdateWindMap(Engine& engine, const WindSettings& windConfig, VegetationBuffer& buffer) {
+    bool isNew = false;
+    Texture& texWindMap = engine.assets.textures.GetOrMakeNewItem(buffer.windMapHandle, isNew);
+    if (isNew) {
+        texWindMap.name = proc_wind_map;
+    }
+    NoiseGenerator::GenerateTilingWindMap(
+                    vector2Int(windConfig.size, windConfig.size),
+                    texWindMap, windConfig.waves);
+    texWindMap.ReuploadTextureToGL();
+}
 
-    Texture& windTex = assets.textures.GetNewObjectAndHandle(h_WindMap);
-    i32 dim = (i32)(worldSize / 2.0f);
-    windTex.SetSize(dim, dim);
-    NoiseGenerator::GenerateTilingWindMap(worldSize, worldSize, windTex, waves);
-    windTex.UploadNewTextureToGL();
 
-    { // debug UI quad
-        Handle uiH;
-        auto& uiObj = scene.uiObjects.GetNewObjectAndHandle(uiH);
-        uiObj.hMainTex = h_WindMap;
-        uiObj.hMaterial = assets.materialUIQuad;
-        SET_VEC2(uiObj.position, 32, 32);
-        SET_VEC2(uiObj.size, 100, 100);
-        scene.activeUIHandles.push_back(uiH);
+
+static void OnWindUpdated(std::string path) {
+    auto& engine = *Engine::Self();
+    bool didRead = engine.ReadAndParseWindConfig(path);
+    if (didRead) {
+        if (h_grassBuffer.IsEmpty()) {
+            return;
+        }
+        auto& vegetationBuffer = engine.scene.vegetationBuffers.GetItemRef(h_grassBuffer);
+        if (engine.scene.vegetationBuffers.IsNullItem(vegetationBuffer)) {
+            return;
+        }
+        if (!vegetationBuffer.active) {
+            return;
+        }
+        UpdateWindMap(engine, engine.scene.windSettings, vegetationBuffer);
     }
 }
 
 
 
-static void InitGrassAndFlowers(GameScene& scene, AssetManager& assets) {
 
-    f32 terrainSize = TERRAIN_WORLD_SIZE;
-    InitWindMap(scene, assets, terrainSize);
-    // Textures
-    InitFlowerTextures(assets);
 
+
+static void InitGrassAndFlowers(Engine& engine) {
     constexpr i32 GRASS_BUFFER_MAX_LEN = 1000000; // 1,000,000
-    constexpr i32 COMPUTE_DISPATCH_SIZE = 4;
+    constexpr i32 COMPUTE_DISPATCH_SIZE = 32;
 
-    VegetationBuffer& buffer = scene.vegetationBuffers.GetNewObjectAndHandle(h_grassBuffer);
-    Handle renderMaterialHandle {};
-    // Grass Material
+    VegetationBuffer& buffer = engine.scene.vegetationBuffers.GetNewObjectAndHandle(h_grassBuffer);
+    // Wind-waves
     {
-        auto& renderMat = assets.materials.GetNewObjectAndHandle(renderMaterialHandle);
-        renderMat.shaderName = "Grass_G";
-        renderMat.passCameraPosition = true;
-        renderMat.passTime = true;
-        renderMat.writeDepth = true;
-        renderMat.renderMode = RenderMode::Opaque;
-        renderMat.shaderHandle = assets.FindShaderByName("Grass_G");
-
-        // vector4 grassColor1 = HexStrToRGBA("#41980a");
-        // vector4 grassColor2 = HexStrToRGBA("#136d15");
-        vector4 grassColor1 = HexStrToRGBA("#d9ff5c");
-        vector4 grassColor2 = HexStrToRGBA("#fff37b");
-
-        printf("--- grassColor1, (%f, %f, %f, %f)", grassColor1.x, grassColor1.y, grassColor1.z, grassColor1.w);
-        printf("--- grassColor2, (%f, %f, %f, %f)", grassColor2.x, grassColor2.y, grassColor2.z, grassColor2.w);
-
-        renderMat.SetVectorDefinition(ID_GrassColor1, grassColor1);
-        renderMat.SetVectorDefinition(ID_GrassColor2, grassColor2);
-
-
-        renderMat.SetTextureDefinition(ID_WindMap, h_WindMap, 0);
-        renderMat.SetTextureDefinition(Id_ColorMap, h_flowerPalette, 1);
-        renderMat.SetFloatDefinition(ID_Smoothness, 0.3);
-        auto terrSizeVec = vector4(terrainSize, terrainSize, 0, 0);
-        renderMat.SetVectorDefinition(ID_TerrainSize, terrSizeVec);
-
-        GL_InitMaterialProperties(renderMat, assets);
+        if (engine.scene.windSettings.waves.empty() == false) {
+            std::cout << "UPDATING THIS SHIT" << std::endl;
+            UpdateWindMap(engine, engine.scene.windSettings, buffer);
+        }
+        else {
+            std::cerr << "FAILED TO GENERATION WIND MAP - THE WAVES ARRAY IS EMPTY" << std::endl;
+        }
+        AddDebugUIObj(*Engine::Self(), buffer.windMapHandle, engine.assets.materialUIQuadSingleChannel, 1.0);
     }
-    // Mesh
-    GenerateFlowersCombinedMesh(buffer.combinedMesh);
-
+    // Normals atlas
+    {
+        Texture& textureNormalAtlas = engine.assets.textures.GetNewObjectAndHandle(buffer.normalsHandle);
+        textureNormalAtlas.name = proc_flower_normal_map;
+        GenerateFlowersCombinedMesh(buffer.combinedMesh, textureNormalAtlas);
+        textureNormalAtlas.UploadNewTextureToGL();
+    }
     buffer.active = true;
     buffer.name = "vegetation";
     buffer.vegetationType = VEGETATION_GRASS;
-    buffer.hMaterial = renderMaterialHandle;
-    // Compute shader / Material
-    {
-        Material& compMat = assets.materials.GetNewObjectAndHandle(buffer.computeMaterial);
-        compMat.shaderHandle = assets.FindShaderByName("GrassPlacement");
-        compMat.writeDepth = false;
-        compMat.passCameraPosition = true;
-        compMat.passTime = true;
-        compMat.renderMode = RenderMode::Compute;
+    buffer.renderMaterial = engine.LoadAndTrackMaterial("MGrass");
+    buffer.computeMaterial = engine.LoadAndTrackMaterial("MGrassPlacement");
+    // Mesh
 
-        compMat.SetTextureDefinition(TEX_HEIGHT_MAP, scene.terrain.hHeightMap, 0);
-        compMat.SetVectorDefinition(ID_TerrainSize,
-            vector4(
-                scene.terrain.worldSize,
-                scene.terrain.worldSize,
-                scene.terrain.config.heightScale,
-                0) );
-        printf("\n\n-- scene.terrain.worldSize %f\n\n", scene.terrain.worldSize);
-        printf("\n\n-- scene.terrain.hHeightMap %d, %d \n\n", scene.terrain.hHeightMap.index, scene.terrain.hHeightMap.generation);
-        GL_InitMaterialProperties(compMat, assets);
-    }
     SET_VEC3(buffer.dispatchSize, COMPUTE_DISPATCH_SIZE, COMPUTE_DISPATCH_SIZE, 1);
     GL_InitVegetationBuffer(buffer, GRASS_BUFFER_MAX_LEN);
 }
 
 
 
-
-static void CreateTerrainMaps(AssetManager& assets, GameScene& scene) {
-    printf("Regenerating existing Terrain\n");
-
-    UpdateTerrainYPos(scene);
-    Terrain& terrain = scene.terrain;
+static void SetTerrainConfigValues(Terrain& terrain) {
     terrain.config.LODS = 3;
-    terrain.worldSize = NoiseSizeX;
-    terrain.heightData.sizeX = NoiseSizeX;
-    terrain.heightData.sizeY = NoiseSizeX;
     terrain.config.octaves = 10;
     terrain.config.persistence = 0.5f;
     terrain.config.seed = 4;
     terrain.config.erosionFactor = 3.0f;
     terrain.config.rockSteepness = 2.25f;
-    terrain.config.heightScale = TerrainConfig::TerrainHeightScale;
+    terrain.heightData.sourceCenterX = 0;
+    terrain.heightData.sourceCenterY = 0;
+}
 
-    terrain.heightData.noiseType = TerrainHeightData::TYPE_DERIVATIVES;
-    terrain.heightData.sourceCenterX = textureOffsetX;
-    terrain.heightData.sourceCenterY = textureOffsetY;
 
-    terrain.biomesData.sizeX = NoiseSizeX;
-    terrain.biomesData.sizeY = NoiseSizeX;
-    terrain.fixTerrain = true;
+static void GenerateProceduralTerrainData(AssetManager& assets, GameScene& scene) {
+    printf("CreateTerrainMaps\n");
+    Terrain& terrain = scene.terrain;
+    UpdateTerrainYPos(scene);
 
     // Initialize bounds
     i32 yMin = terrain.heightData.windowMinY = (i32)(terrain.heightData.sourceCenterY - terrain.heightData.sizeY / 2);
@@ -464,134 +371,107 @@ static void CreateTerrainMaps(AssetManager& assets, GameScene& scene) {
 
     printf("[CreateTerrainMaps] Generating Biomes Map \n");
     start = std::chrono::steady_clock::now();
-    NoiseGenerator::GenerateBiomsInRange(terrain.biomesData, terrain.heightData, terrain.terrainSplat, terrain.config, xMin, xMax, yMin, yMax);
+    NoiseGenerator::GenerateBiomsInRange(terrain.biomesData, terrain.heightData, terrain.config, xMin, xMax, yMin, yMax);
     end = std::chrono::steady_clock::now();
     duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
     printf("[CreateTerrainMaps] Biomes-Map duration %llu\n", duration);
 
 
-    printf("[CreateTerrainMaps] Generating Splat Map \n");
-    start = std::chrono::steady_clock::now();
-    NoiseGenerator::GenerateSplatMapForTerrain(terrain, xMin, xMax, yMin, yMax);
-    end = std::chrono::steady_clock::now();
-    duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-    printf("[CreateTerrainMaps] Splat-Map duration %llu\n", duration);
+    Texture& hMap = assets.textures.GetItemRef(terrain.hHeightMap);
+    // Texture& splatMap = assets.textures.GetItemRef(terrain.hSplatMap);
+    Texture& biomMap = assets.textures.GetItemRef(terrain.hBiomMap);
 
-    Texture& noiseTexture = assets.textures.GetItemRef(terrain.hHeightMap);
-    Texture& splatTexture = assets.textures.GetItemRef(terrain.hSplatMap);
-    Texture& debugTex = assets.textures.GetItemRef(terrain.hDebugMap);
-
-    noiseTexture.SetHeightMapData(terrain.heightData);
-    splatTexture.SetSplatMapData(terrain.terrainSplat);
-
-    debugTex.SetSingleChannelFloatData(terrain.heightData.slopes.data(), NoiseSizeX, NoiseSizeX); // optional
-
-    noiseTexture.ReuploadTextureToGL(false);
-    splatTexture.ReuploadTextureToGL(false);
-
-    debugTex.ReuploadTextureToGL(false); // optional
+    hMap.SetSingleChannelFloatDataOfFormat(terrain.heightData.data.data(), terrain.heightData.sizeX, terrain.heightData.sizeY, Texture::TEX_FORMAT_R32);
+    biomMap.SetSingleChannelFloatDataOfFormat(terrain.biomesData.biomMap.data(), terrain.biomesData.sizeX, terrain.biomesData.sizeY, Texture::TEX_FORMAT_R32);
+    hMap.ReuploadTextureToGL(false);
+    biomMap.ReuploadTextureToGL(false);
 
 #ifdef USE_TEMPERATURE_MOISTURE_TEXTURES
     Texture& temperatureMap = assets.textures.GetItemRef(terrain.hTemperatureMap);
     Texture& moistureMap = assets.textures.GetItemRef(terrain.hMoistureMap);
-    temperatureMap.SetSingleChannelFloatData(terrain.biomesData.temperature.data(), NoiseSizeX, NoiseSizeX);
-    moistureMap.SetSingleChannelFloatData(terrain.biomesData.moisture.data(), NoiseSizeX, NoiseSizeX);
+    temperatureMap.SetSingleChannelFloatData(terrain.biomesData.temperature.data(), TERRAIN_SIZE, TERRAIN_SIZE);
+    moistureMap.SetSingleChannelFloatData(terrain.biomesData.moisture.data(), TERRAIN_SIZE, TERRAIN_SIZE);
     temperatureMap.ReuploadTextureToGL(false);
     moistureMap.ReuploadTextureToGL(false);
 #endif
+
 }
 
 
-static void RegenerateBiomes() {
-    if (!didGenTerrain) {
-        return;
-    }
-    printf("Updating Terrain Splat map\n");
+// static void RegenerateBiomes() {
+//     if (!didGenTerrain) {
+//         return;
+//     }
+//     printf("Updating Terrain Bioms\n");
+//     auto& engine = *Engine::Self();
+//     auto& terrain = engine.scene.terrain;
+//     i32 yMin = terrain.heightData.windowMinY;
+//     i32 yMax = terrain.heightData.windowMaxY;
+//     i32 xMin = terrain.heightData.windowMinX;
+//     i32 xMax = terrain.heightData.windowMaxX;
+//     auto& assets = engine.assetManager;
+//     NoiseGenerator::GenerateBiomsInRange(terrain.biomesData,
+//         terrain.heightData,
+//         terrain.config,
+//         xMin, xMax, yMin, yMax);
+//
+//     // NoiseGenerator::GenerateSplatMapForTerrain(terrain, xMin, xMax, yMin, yMax);
+//     // Texture& splatTexture = assets.textures.GetItemRef(terrain.hSplatMap);
+//     // splatTexture.SetSplatMapData(terrain.terrainSplat);
+//     // splatTexture.ReuploadTextureToGL(false);
+//
+// #ifdef USE_TEMPERATURE_MOISTURE_TEXTURES
+//     Texture& temperatureMap = assets.textures.GetItemRef(terrain.hTemperatureMap);
+//     Texture& moistureMap = assets.textures.GetItemRef(terrain.hMoistureMap);
+//     temperatureMap.ReuploadTextureToGL(false);
+//     moistureMap.ReuploadTextureToGL(false);
+// #endif
+//
+//     if (terrain.hDebugMap.IsEmpty() == false) {
+//         Texture& debugTex = assets.textures.GetItemRef(terrain.hDebugMap);
+//         debugTex.ReuploadTextureToGL(false);
+//     }
+// }
+
+
+
+static void InitializeTerrain(AssetManager& assets, GameScene& scene) {
     auto& engine = *Engine::Self();
-    auto& terrain = engine.scene.terrain;
-    i32 yMin = terrain.heightData.windowMinY;
-    i32 yMax = terrain.heightData.windowMaxY;
-    i32 xMin = terrain.heightData.windowMinX;
-    i32 xMax = terrain.heightData.windowMaxX;
-    auto& assets = engine.assetManager;
-    NoiseGenerator::GenerateBiomsInRange(terrain.biomesData, terrain.heightData, terrain.terrainSplat, terrain.config,
-                                    xMin, xMax, yMin, yMax);
-    NoiseGenerator::GenerateSplatMapForTerrain(terrain, xMin, xMax, yMin, yMax);
-
-    Texture& splatTexture = assets.textures.GetItemRef(terrain.hSplatMap);
-    splatTexture.SetSplatMapData(terrain.terrainSplat);
-    splatTexture.ReuploadTextureToGL(false);
-
-#ifdef USE_TEMPERATURE_MOISTURE_TEXTURES
-    Texture& temperatureMap = assets.textures.GetItemRef(terrain.hTemperatureMap);
-    Texture& moistureMap = assets.textures.GetItemRef(terrain.hMoistureMap);
-    temperatureMap.ReuploadTextureToGL(false);
-    moistureMap.ReuploadTextureToGL(false);
-#endif
-
-    if (terrain.hDebugMap.IsEmpty() == false) {
-        Texture& debugTex = assets.textures.GetItemRef(terrain.hDebugMap);
-        debugTex.ReuploadTextureToGL(false);
-    }
-}
-
-
-void CreateTerrainAssets(AssetManager& assets, GameScene& scene) {
     Terrain& terrain = scene.terrain;
-    Texture& noiseTexture = assets.textures.GetNewObjectAndHandle(terrain.hHeightMap);
-    Texture& splatTexture = assets.textures.GetNewObjectAndHandle(terrain.hSplatMap);
+
+    terrain.worldSize = TERRAIN_SIZE;
+    terrain.heightData.sizeX = TERRAIN_SIZE;
+    terrain.heightData.sizeY = TERRAIN_SIZE;
+    terrain.biomesData.sizeX = TERRAIN_SIZE;
+    terrain.biomesData.sizeY = TERRAIN_SIZE;
+
+    Texture& hMap = assets.textures.GetNewObjectAndHandle(terrain.hHeightMap);
+    // Texture& splatTexture = assets.textures.GetNewObjectAndHandle(terrain.hSplatMap);
+    Texture& biomMap = assets.textures.GetNewObjectAndHandle(terrain.hBiomMap);
     Texture& temperatureMap = assets.textures.GetNewObjectAndHandle(terrain.hTemperatureMap);
     Texture& moistureMap = assets.textures.GetNewObjectAndHandle(terrain.hMoistureMap);
 
-    noiseTexture.SetHeightMapData(terrain.heightData);
-    splatTexture.SetSplatMapData(terrain.terrainSplat);
+    hMap.name = proc_height_map;
+    // splatTexture.name = "proc_splat_map";
+    biomMap.name = proc_biome_map;
+    temperatureMap.name = proc_temp_map;
+    moistureMap.name = proc_moisture_map;
+
+    hMap.SetSingleChannelFloatDataOfFormat(terrain.heightData.data.data(), terrain.heightData.sizeX, terrain.heightData.sizeY, Texture::TEX_FORMAT_R32);
+    // splatTexture.SetSplatMapData(terrain.terrainSplat);
     temperatureMap.SetSingleChannelFloatData(terrain.biomesData.temperature.data(), terrain.biomesData.sizeX, terrain.biomesData.sizeY);
     moistureMap.SetSingleChannelFloatData(terrain.biomesData.moisture.data(), terrain.biomesData.sizeX, terrain.biomesData.sizeY);
 
-    assets.textures.GetNewObjectAndHandle(terrain.hDebugMap);
-
-    noiseTexture.name = noiseTexName;
-    splatTexture.name = splatMapTexName;
-
-    std::filesystem::path pathSand = std::filesystem::path("Terrain/sand.jpg");
-    std::filesystem::path pathGrass = std::filesystem::path("Terrain/grass.jpg");
-    std::filesystem::path pathRock = std::filesystem::path("Terrain/rocks.jpg");
-    std::filesystem::path pathSnow = std::filesystem::path("Terrain/snow.jpg");
-    // Terrain textures
-    {
-        Texture& texture = assets.textures.GetNewObjectAndHandle(h_sandTex);
-        assets.LoadTextureAtPath(texture, pathSand, true);
-    }
-    {
-        Texture& texture = assets.textures.GetNewObjectAndHandle(h_grassTex);
-        assets.LoadTextureAtPath(texture, pathGrass, true);
-    }
-    {
-        Texture& texture = assets.textures.GetNewObjectAndHandle(h_rockTex);
-        assets.LoadTextureAtPath(texture, pathRock, true);
-    }
-    {
-        Texture& texture = assets.textures.GetNewObjectAndHandle(h_snowTex);
-        assets.LoadTextureAtPath(texture, pathSnow, true);
-    }
     // Terrain Material
     {
-        auto& material = assets.materials.GetNewObjectAndHandle(h_mat_Terrain);
-        material.shaderName = "Terrain_G";
-        material.SetTextureDefinition(TEX_HEIGHT_MAP, terrain.hHeightMap, 0);
-        material.SetTextureDefinition(TEX_SPLAT_MAP, terrain.hSplatMap, 1);
-        // 4 splat map textures
-        material.SetTextureDefinition(TEX_TERRAIN_TEX_1, h_sandTex, 2);
-        material.SetTextureDefinition(TEX_TERRAIN_TEX_2, h_grassTex, 3);
-        material.SetTextureDefinition(TEX_TERRAIN_TEX_3, h_rockTex, 4);
-        material.SetTextureDefinition(TEX_TERRAIN_TEX_4, h_snowTex, 5);
-
-        material.SetFloatDefinition(TERRAIN_HEIGHT_SCALE, TerrainConfig::TerrainHeightScale);
-        material.SetFloatDefinition(ID_Smoothness, 0.01f);
-        constexpr float shade = .5f;
-        material.SetVectorDefinition(ID_ColorTint, {shade, shade, shade, 1.0});
-        GL_InitMaterialProperties(material, assets);
-        terrain.hMaterial = h_mat_Terrain;
+        auto& terrainMaterial = assets.materials.GetNewObjectAndHandle(terrain.hMaterial);
+        terrainMaterial.name = "MTerrain";
+        engine.ReloadMaterial(terrainMaterial);
+        engine.fileWatcher.WatchFile(AssetManager::GetGlobalPathMaterial("MTerrain.toml"), [](std::string path)->void {
+            std::cout << "Updated terrain material " << path << std::endl;
+            auto& engine = *Engine::Self();
+            engine.ReloadMaterial(engine.scene.terrain.hMaterial);
+        });
     }
 
     Transform& transform = scene.transforms.GetNewObjectAndHandle(terrain.hTransform);
@@ -605,10 +485,13 @@ void CreateTerrainAssets(AssetManager& assets, GameScene& scene) {
 }
 
 
-
-void BuildTerrain(AssetManager& assets, GameScene& scene) {
-    CreateTerrainAssets(assets, scene);
-    CreateTerrainMaps(assets, scene);
+bool ReadTerrainConfigFile(const std::string& path) {
+    auto& engine = *Engine::Self();
+    if (!engine.ReadAndParseTerrainConfig(path)) {
+        SetTerrainConfigValues(engine.scene.terrain);
+        return false;
+    }
+    return true;
 }
 
 
@@ -617,38 +500,75 @@ static void CreateOrUpdateTerrain() {
     if (!didGenTerrain)
     {
         didGenTerrain = true;
-        BuildTerrain(engine.assetManager, engine.scene);
+        ReadTerrainConfigFile(AssetManager::GetGlobalPath("TerrainSettings.toml"));
+        InitializeTerrain(engine.assets, engine.scene);
+        GenerateProceduralTerrainData(engine.assets, engine.scene);
+
+        AddDebugUIObj(engine, engine.scene.terrain.hHeightMap, engine.assets.materialUIQuadSingleChannel, 1.0f);
+        AddDebugUIObj(engine, engine.scene.terrain.hTemperatureMap, engine.assets.materialUIQuadSingleChannel, 1.0f);
+        AddDebugUIObj(engine, engine.scene.terrain.hMoistureMap, engine.assets.materialUIQuadSingleChannel, 1.0f);
+        AddDebugUIObj(engine, engine.scene.terrain.hBiomMap, engine.assets.materialBiom, 1.0f);
     }
     else
     {
-        CreateTerrainMaps(engine.assetManager, engine.scene);
+        GenerateProceduralTerrainData(engine.assets, engine.scene);
     }
+}
+
+
+
+static void OnTerrainConfigUpdated(std::string path) {
+    std::cout << "On Terrain Config Updated" << std::endl;
+    ReadTerrainConfigFile(path);
+    auto& engine = *Engine::Self();
+    auto& config = engine.scene.terrain.config;
+    if (!config.dirty) {
+        std::cout << "TerrainConfig not dirty, won't reload" << std::endl;
+        return;
+    }
+    config.dirty = false;
+    CreateOrUpdateTerrain();
 }
 
 
 
 void PlaceCamera(GameScene& scene) {
     Transform& cameraTransform = scene.transforms.GetNewObjectAndHandle(scene.camera.transformHandle);
-
-    Transform_SetWorldPosition(cameraTransform, 0.0f, 2.0f, -5.0f);
-    Transform_SetRotationEulerDeg(cameraTransform, 10.0f, 0.0f, 0.0f);
+    Transform_SetWorldPosition(cameraTransform, 0.0f, 5.0f, -8.0f);
+    Transform_SetRotationEulerDeg(cameraTransform, 15.0f, 0.0f, 0.0f);
     Transform_SetLocalScale(cameraTransform, 1.0f, 1.0f, 1.0f);
 }
 
 
-
 void InitSceneLights(GameScene& scene){
-    Light& light = scene.mainLight;
-    Transform& lightTransform = scene.transforms.GetNewObjectAndHandle(light.transformHandle);
-    light.lightType = ELightType::Directional;
+    if (scene.sunLights.empty()) {
+        scene.sunLights.emplace_back(SunLight());
+    }
 
-    vec3 pos = {0.0f, 10.0f, -20.0f};
-    vec3 eulers = {0.0f, 0.0f, 0.0f};
-    vec3 scale = {LightDebugScale, LightDebugScale, LightDebugScale};
-    Transform_Init(lightTransform);
-    Transform_SetLocalPositionRotationScale(lightTransform, pos, eulers, scale);
-    Transform_RotateWorldY(lightTransform, 30.0);
-    Transform_RotateLocalX(lightTransform, 50.0);
+    SunLight& light = scene.sunLights[0];
+    light.light.positionRadius = vector4(5.0, 180-20, 0, 0);
+    light.light.colorIntensity = vector4(1.0,1.0,1.0, 1.02);
+
+    const f32 radius = 8;
+    const f32 intensity = 32;
+    const f32 grid = 10;
+    const i32 gridSize = 12;
+
+    scene.pointLights.clear();
+    for (i32 y = 0; y < gridSize; y++) {
+
+        for (i32 x = 0; x < gridSize; x++) {
+
+            auto pos = vector4(
+                grid*x - grid*(gridSize/2),
+                3,
+                grid*y,
+                radius);
+
+            scene.pointLights.emplace_back(GPUPointLight(pos, vector4(1.0, 0.7, 0.8, intensity)));
+        }
+
+    }
 }
 
 
@@ -670,7 +590,7 @@ static void InitTreesInstanceBuffer() {
     buffer.name = "Trees";
     buffer.renderData.hMesh = hMeshTree;
     buffer.renderData.hMaterial = h_mat_Tree;
-    GL_AllocateGraphicsMesh(buffer.renderData, engine.assetManager);
+    GL_AllocateGraphicsMesh(buffer.renderData, engine.assets);
     buffer.entries.resize(count);
 
     vec3 terrainOriginPosition;
@@ -689,34 +609,6 @@ static void InitTreesInstanceBuffer() {
         Transform_UpdateMatrixOnly(buffer.entries[i].modelMatrix, position, rotation, scale);
     }
 }
-
-
-
-
-void AddDebugUITexture(Engine& engine, f32 size, f32 posX, f32 posY, TextureHandle textureHandle, MaterialHandle materialHandle) {
-    UIObject& obj = engine.scene.uiObjects.GetNewObjectAndHandle(hDebugQuadUI);
-    engine.scene.activeUIHandles.push_back(hDebugQuadUI);
-    obj.hMainTex = textureHandle;
-    obj.hMaterial = materialHandle;
-    SET_VEC2(obj.position, posX, posY);
-    SET_VEC2(obj.size, size, size);
-
-}
-
-
-void InitNoiseDebugUI(Engine& engine) {
-    const f32 Size = 150;
-    f32 posX = 10;
-    AddDebugUITexture(engine, Size, posX, 10, engine.scene.terrain.hHeightMap, engine.assetManager.materialUIQuad);
-    posX += 160.0f;
-    AddDebugUITexture(engine, Size, posX, 10, engine.scene.terrain.hDebugMap, engine.assetManager.materialUIQuad);
-    posX += 160.0f;
-    AddDebugUITexture(engine, Size, posX, 10, engine.scene.terrain.hTemperatureMap, engine.assetManager.materialUIQuad);
-    posX += 160.0f;
-    AddDebugUITexture(engine, Size, posX, 10, engine.scene.terrain.hMoistureMap, engine.assetManager.materialUIQuad);
-    posX += 160.0f;
-}
-
 
 
 static void UpdateSlidingTerrain() {
@@ -740,7 +632,7 @@ static void UpdateSlidingTerrain() {
             terrain.heightData.windowMinY += deltaY;
             terrain.heightData.windowMaxY += deltaY;
             NoiseGenerator::GenerateHeightForCoordinatesInRange(terrain.heightData, terrain.config,  terrain.heightData.windowMinX,  terrain.heightData.windowMaxX,   secMinY, secMaxY);
-            NoiseGenerator::GenerateSplatMapForTerrain(terrain,     terrain.heightData.windowMinX, terrain.heightData.windowMaxX,   secMinY, secMaxY);
+            // NoiseGenerator::GenerateSplatMapForTerrain(terrain,     terrain.heightData.windowMinX, terrain.heightData.windowMaxX,   secMinY, secMaxY);
         }
 
         if (deltaX != 0) {
@@ -748,25 +640,27 @@ static void UpdateSlidingTerrain() {
             terrain.heightData.windowMinX += deltaX;
             terrain.heightData.windowMaxX += deltaX;
             NoiseGenerator::GenerateHeightForCoordinatesInRange(terrain.heightData, terrain.config,  secMinX, secMaxX,   terrain.heightData.windowMinY, terrain.heightData.windowMaxY);
-            NoiseGenerator::GenerateSplatMapForTerrain(terrain,     secMinX, secMaxX,   terrain.heightData.windowMinY, terrain.heightData.windowMaxY);
+            // NoiseGenerator::GenerateSplatMapForTerrain(terrain,     secMinX, secMaxX,   terrain.heightData.windowMinY, terrain.heightData.windowMaxY);
         }
 
         if (didUpdate) {
 
-            auto& heightTex = engine.assetManager.textures.GetItemRef(terrain.hHeightMap);
-            auto& splatTex = engine.assetManager.textures.GetItemRef(terrain.hSplatMap);
+            auto& hMap = engine.assets.textures.GetItemRef(terrain.hHeightMap);
+            // auto& splatTex = engine.assetManager.textures.GetItemRef(terrain.hSplatMap);
 #ifdef USE_TEMPERATURE_MOISTURE_TEXTURES
-            auto& tempMap = engine.assetManager.textures.GetItemRef(terrain.hTemperatureMap);
-            auto& moistureMap = engine.assetManager.textures.GetItemRef(terrain.hMoistureMap);
+            auto& tempMap = engine.assets.textures.GetItemRef(terrain.hTemperatureMap);
+            auto& moistureMap = engine.assets.textures.GetItemRef(terrain.hMoistureMap);
 #endif
-            heightTex.SetHeightMapData(terrain.heightData);
-            splatTex.SetSplatMapData(terrain.terrainSplat);
 
-            heightTex.UploadTextureRows(secMinY, secMaxY);
-            heightTex.UploadTextureColumns(secMinX, secMaxX);
+            hMap.SetSingleChannelFloatDataOfFormat(terrain.heightData.data.data(), terrain.heightData.sizeX, terrain.heightData.sizeY, Texture::TEX_FORMAT_R32);
 
-            splatTex.UploadTextureRows(secMinY, secMaxY);
-            splatTex.UploadTextureColumns(secMinX, secMaxX);
+            // splatTex.SetSplatMapData(terrain.terrainSplat);
+
+            hMap.UploadTextureRows(secMinY, secMaxY);
+            hMap.UploadTextureColumns(secMinX, secMaxX);
+
+            // splatTex.UploadTextureRows(secMinY, secMaxY);
+            // splatTex.UploadTextureColumns(secMinX, secMaxX);
 
 #ifdef USE_TEMPERATURE_MOISTURE_TEXTURES
             tempMap.UploadTextureRows(secMinY, secMaxY);
@@ -776,38 +670,53 @@ static void UpdateSlidingTerrain() {
             moistureMap.UploadTextureColumns(secMinX, secMaxX);
 #endif
             if (terrain.hDebugMap.IsEmpty() == false) {
-                engine.assetManager.textures.GetItemRef(terrain.hDebugMap).ReuploadTextureToGL(false);
+                engine.assets.textures.GetItemRef(terrain.hDebugMap).ReuploadTextureToGL(false);
             }
         }
     }
 }
 
 
-static bool BUILD_TERRAIN = false;
-static bool BUILD_VEGETATION = true;
+
 
 
 void ScriptTerrain::Create() {}
 
+
+
 void ScriptTerrain::Start() {
     auto& engine = *Engine::Self();
-    engine.LoadSkybox(engine.scene.skybox, "Skybox", true);
+    engine.LoadSkybox(engine.scene.skybox, "MSkybox", true);
+    engine.scene.terrain.worldSize = static_cast<f32>(TERRAIN_SIZE);
 
-    engine.scene.terrain.worldSize = static_cast<f32>(TERRAIN_WORLD_SIZE);
-    LoadMeshes(engine.assetManager);
-    LoadMaterials(engine.assetManager);
+    engine.LoadAndTrackMaterial("MDefault");
+
+    engine.LoadAndTrackMaterial("MFloor1");
+    engine.LoadAndTrackMaterial("MFloor2");
+    engine.LoadAndTrackMaterial("MFloor3");
+    engine.LoadAndTrackMaterial("MReflective");
+
+    engine.LoadAndTrackMaterial("MPole");
+    engine.LoadAndTrackMaterial("MTable");
+    engine.LoadAndTrackMaterial("MEmission");
+
+    LoadMeshes(engine.assets);
+
     PlaceCamera(engine.scene);
     InitSceneLights(engine.scene);
-    PlaceObjectsToScene(engine.assetManager, engine.scene);
+    PlaceObjectsToScene(engine.assets, engine.scene);
 
-    if (BUILD_TERRAIN) {
+    engine.fileWatcher.WatchFile(AssetManager::GetGlobalPath("TerrainSettings.toml"), OnTerrainConfigUpdated);
+    engine.fileWatcher.WatchFile(AssetManager::GetGlobalPath("WindSettings.toml"), OnWindUpdated);
+
+    if (DO_BUILD_TERRAIN) {
         CreateOrUpdateTerrain();
     }
 
-    if (BUILD_VEGETATION) {
-        InitGrassAndFlowers(engine.scene, engine.assetManager);
+    if (DO_BUILD_GRASS) {
+        OnWindUpdated(AssetManager::GetGlobalPath("WindSettings.toml"));
+        InitGrassAndFlowers(engine);
     }
-    // InitNoiseDebugUI(engine);
 
     for (auto& handle : engine.scene.activeUIHandles) {
         if (handle.IsEmpty()) {
@@ -835,8 +744,8 @@ void ScriptTerrain::Update(f32 deltaTime) {
     if (engine.runningTime < 3) {
         return;
     }
-    if (!engine.scene.terrain.fixTexture) {
-        // UpdateSlidingTerrain();
+    if (!engine.scene.terrain.config.fixTexture) {
+        UpdateSlidingTerrain();
     }
     // UpdateGrassPlacement(engine.scene, engine.assetManager);
 }
@@ -848,62 +757,6 @@ void ScriptTerrain::Update(f32 deltaTime) {
 void ScriptTerrain::GUIUpdate(f32 deltaTime) {
 
     auto& engine = *Engine::Self();
-    auto& terrain = engine.scene.terrain;
-    static bool showBiomesConfig = false;
-    static bool showTerrainConfig = false;
-    ImGui::Begin("World Controls");
-    ImGui::Checkbox("Biomes Config",  &showBiomesConfig);
-    ImGui::Checkbox("Terrain Config",  &showTerrainConfig);
-    // Sliders automatically update the variables passed by reference
-    if (showTerrainConfig) {
-        ImGui::Separator();
-        ImGui::SliderInt("LODs count",  &terrain.config.LODS, 0, 10.0);
-        ImGui::SliderInt("Noise Octaves", &terrain.config.octaves, 1, 15);
-        ImGui::SliderFloat("Height Scale", &terrain.config.heightScale, 1.0f, 20.0f);
-        ImGui::SliderInt("Seed", &terrain.config.seed, 0, 10);
-        ImGui::SliderFloat("Persistence", &terrain.config.persistence, 0.0f, 1.0f);
-        ImGui::SliderFloat("Erosion Factor", &terrain.config.erosionFactor, 0.1f, 2.0f);
-        ImGui::SliderFloat("Max Slope Steepness",  &terrain.config.rockSteepness, 0.0f, 5.0f);
-        ImGui::SliderFloat("Y Offset", &terrainYPositon, -250.0f, 250.0f);
-    }
-    if (showBiomesConfig) {
-        ImGui::Separator();
-        ImGui::BulletText("Height Levels");
-        ImGui::SliderFloat("Water Level", &terrain.config.waterLevel, -10, 300);
-        ImGui::SliderFloat("Hills Level", &terrain.config.elevatedLevel, -10, 300);
-        ImGui::SliderFloat("Peak Level", &terrain.config.peakLevel, -10, 300);
-        ImGui::Spacing();
-        ImGui::BulletText("Temperature");
-        ImGui::SliderInt("temperatureMapOctaves", &terrain.config.temperatureMapOctaves, 1, 10);
-        ImGui::SliderFloat("temperatureMapPersistence", &terrain.config.temperatureMapPersistence, 0.0f, 1.0f);
-        ImGui::SliderInt("temperatureMapSeed", &terrain.config.temperatureMapSeed, 1, 10);
-        ImGui::Spacing();
-        ImGui::BulletText("Moisture");
-        ImGui::SliderInt("moistureMapOctaves", &terrain.config.moistureMapOctaves, 1, 10);
-        ImGui::SliderFloat("moistureMapPersistence", &terrain.config.moistureMapPersistence, 0.0f, 1.0f);
-        ImGui::SliderInt("moistureMapSeed", &terrain.config.moistureMapSeed, 1, 10);
-        ImGui::BulletText("Temperature Limits");
-        ImGui::SliderFloat("temperatureCold", &terrain.config.temperatureCold, 0.0f, 1.f);
-        ImGui::SliderFloat("temperatureNormal", &terrain.config.temperatureNormal, 0.0f, 1.0f);
-        ImGui::SliderFloat("temperatureHot", &terrain.config.temperatureHot, 0.0f, 1.f);
-        ImGui::Spacing();
-        ImGui::BulletText("Moisture Limits");
-        ImGui::SliderFloat("moistureDry", &terrain.config.moistureDry, 0.0f, 1.f);
-        ImGui::SliderFloat("moistureNormal", &terrain.config.moistureNormal, 0.0f, 1.f);
-        ImGui::SliderFloat("moistureWet", &terrain.config.moistureWet, 0.0f, 1.f);
-    }
-    ImGui::Separator();
-    ImGui::Checkbox("Fix Terrain",  &terrain.fixTerrain);
-    ImGui::Checkbox("Fix Texturing",  &terrain.fixTexture);
-    ImGui::Separator();
-    // Button returns true exactly on the frame it is clicked
-    if (ImGui::Button("Generate Terrain", ImVec2(150, 30))) {
-        CreateOrUpdateTerrain();
-    }
-    if (ImGui::Button("Regenerate Bioms", ImVec2(150, 30))) {
-        RegenerateBiomes();
-    }
-    ImGui::End();
     UpdateTerrainYPos(engine.scene);
 }
 

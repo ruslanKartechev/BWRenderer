@@ -1,0 +1,20 @@
+Shader = "Deferred_Emissive"
+PassCameraPosition = false
+PassTime = false
+WriteDepth = true
+RenderMode = 0 # Opaque
+
+[Textures]
+[Textures._BASE_MAP]
+name = ""
+binding = 0
+tiling = [1.0, 1.0]
+offset = [0.0, 0.0]
+format = "default"
+
+
+[Vectors]
+_ColorTint = [0.0, 0.5, 0.2, 1.0]
+
+[Floats]
+_EMISSION_POWER = 5000.0

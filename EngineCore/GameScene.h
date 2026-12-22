@@ -1,15 +1,13 @@
 #pragma once
-#include <memory>
-
 #include "Transform.h"
-#include "Light.h"
+#include "Lights.h"
 #include "RenderObject.h"
 #include "Skybox.h"
 #include "Camera.h"
 #include "Instancing.h"
 #include "Terrain.h"
 #include "UIObject.h"
-
+#include "WindSettings.h"
 
 class GameScene {
 
@@ -25,16 +23,18 @@ public:
 
     SlotMap<VegetationBuffer> vegetationBuffers = {};
 
-
     Camera camera = {};
-    Light mainLight = {};
     Skybox skybox = {};
     Terrain terrain = {};
+    WindSettings windSettings {};
+
+    std::vector<SunLight> sunLights {};
+    std::vector<PointLight> pointLights {};
+    std::vector<SpotLight> spotLights {};
 
 
     vec4 backgroundColor = {0.8f, 0.5f, 0.76f, 1.0f};
-    vec3 ambientLightColor = {1.0f, 0.9f, 0.9f};
-    float ambientIntensity = 0.5f;
+    vec4 ambientLightColor = {1.0f, 0.9f, 0.9f, 0.05f};
 
     Transform& GetTransformForObject(ObjectHandle& objectHandle);
 

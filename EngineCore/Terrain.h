@@ -19,13 +19,13 @@ public:
     TerrainHeightData heightData {};
     TextureHandle hHeightMap;
 
-    SplatMapData terrainSplat {};
-    TextureHandle hSplatMap;
+    // SplatMapData terrainSplat {};
+    // TextureHandle hSplatMap;
 
     BiomData biomesData {};
     TextureHandle hTemperatureMap;
     TextureHandle hMoistureMap;
-
+    TextureHandle hBiomMap;
     TextureHandle hDebugMap;
 
     ClipmapMesh singleMesh = {}; // not used
@@ -42,18 +42,16 @@ public:
     ClipmapMesh zeroAreaZ1 = {};
     ClipmapMesh zeroAreaZ2 = {};
 
+    std::vector<Handle> textureHandles {};
 
     f32 worldSize = 256.0f;
 
     bool isBuilt;
-    // Debugging purposes
-    bool fixTerrain;
-    // Debugging purposes
-    bool fixTexture;
 
     void GenerateMeshData();
     void FreeData();
-    f32 GetHeightAt(f32 x, f32 z);
+
+
     void GetVertexOriginPosition(vec3 worldPosition, vec3 outPosition);
 
     void CalculateDirtyStrips(i32 srcPosX, i32 srcPosY,
@@ -61,9 +59,11 @@ public:
                             i32& newMinX, i32& newMaxX,
                             i32& newMinY, i32& newMaxY);
 
+    f32 SampleHeight(f32 x, f32 z) const;
+
+
 
 private:
-
     static void GenerateGridNoUV(ClipmapMesh& mesh, int verticesX, int verticesZ, float stepX = 1, float stepZ = 1);
     static void GenerateStrip(ClipmapMesh& mesh, int length,float stepX, float stepZ, bool reversTriangles);
     void GenerateSingleGrid();

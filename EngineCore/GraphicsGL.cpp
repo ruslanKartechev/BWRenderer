@@ -1,6 +1,5 @@
 #include <iostream>
 #include "GraphicsGL.h"
-
 #include "Material.h"
 #include "Uniforms.h"
 #include "Camera.h"
@@ -11,8 +10,9 @@
 #include "Utils.h"
 #include "GameTime.h"
 
-#define DRAW_DEBUG_TERRAIN_COLORS
-#define LOG_INIT_PROPERTIES
+
+#define DRAW_DEBUG_TERRAIN_COLORS__
+#define LOG_INIT_PROPERTIES__
 
 
 static RenderTarget renderTarget = {};
@@ -22,6 +22,19 @@ static PostProcessStack ppStack = {};
 static constexpr u32 RENDER_TEX_TYPE = GL_FLOAT;
 static constexpr i32 RENDER_TEX_STORE_FORMAT = GL_RGBA16F;
 static constexpr u32 RENDER_TEX_IN_FORMAT = GL_RGBA;
+
+
+
+static RenderFrameData frameData {};
+
+
+void GL_UseShaderAndCount(u32 id) {
+    // std::cout<<"GL_UseShader ["<<shaderCalls<<"]   " << id <<std::endl;
+
+    glUseProgram(id);
+    if (id > 0)
+        frameData.shaderCalls++;
+}
 
 
 // region Helpers
@@ -50,32 +63,77 @@ static void GL_RenderScreenQuad(const RenderTarget& target) {
     GL_CleanState();
 }
 
-static void GL_RenderTargetToScreen(const RenderTarget& target,
-                                    u32 shaderID) {
-    GL_PrepareRenderFrameBufferToScreen(0);
-    glUseProgram(shaderID);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, target.colorTexture);
-    GL_RenderScreenQuad(target);
-}
 
-void GL_RenderPostProcessBufferToScreen(const PostProcessStack& stack,
-                                        const GraphicsSettings& settings,
+void GL_RenderPostProcessBufferToScreen(const GraphicsSettings& settings,
                                         AssetManager& assets,
-                                        bool aBuffer) {
+                                        u32 readTexture) {
 
     Shader& screenShader = assets.GetShader(assets.shaderScreenRenderTexture);
-    glUseProgram(screenShader.GetShaderId());
+    GL_UseShaderAndCount(screenShader.GetShaderId());
 
     f32 gammaValue = settings.GammaCorrectionOn ? settings.GammaValue : 1.0;
     screenShader.SetFloat("_GAMMA", gammaValue);
     // std::cout << "Gamme value " << gammaValue << "  settings.UseGammaCorrection" << settings.UseGammaCorrection << std::endl;
 
     GL_PrepareRenderFrameBufferToScreen(0);
-    auto texture = aBuffer ? stack.postProcessA_Texture : stack.postProcessB_Texture;
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture);
+    glBindTexture(GL_TEXTURE_2D, readTexture);
     GL_RenderScreenQuad(renderTarget);
+}
+
+Handle GetLightingShaderHandle(const AssetManager& assets, const RendererViewMode& mode) {
+    Handle shaderH = assets.shaderLightingModel;
+    switch (mode.shadingMode) {
+        case RendererViewMode::Debug_Albedo:
+            shaderH = assets.shaderDebug_Albedo;
+            break;
+        case RendererViewMode::Debug_UV:
+            shaderH = assets.shaderDebug_UV;
+            break;
+        case RendererViewMode::Debug_Normals:
+            shaderH = assets.shaderDebug_Normals;
+            break;
+        case RendererViewMode::Debug_AO:
+            shaderH = assets.shaderDebug_AO;
+            break;
+        case RendererViewMode::Debug_Roughness:
+            shaderH = assets.shaderDebug_Roughness;
+            break;
+        case RendererViewMode::Debug_Metallic:
+            shaderH = assets.shaderDebug_Metallic;
+            break;
+        case RendererViewMode::Direct_Light_Only:
+            shaderH = assets.shaderDirect_Light_Only;
+            break;
+        case RendererViewMode::Additional_Lights_Only:
+            shaderH = assets.shaderAdditional_Lights_Only;
+            break;
+        default:
+            shaderH = assets.shaderLightingModel;
+            break;
+    }
+    if (shaderH.IsEmpty())
+        shaderH = assets.shaderLightingModel;
+    return shaderH;
+}
+
+
+u32 FindSkyboxTexture(AssetManager& assets, const GameScene& scene) {
+    u32 skyboxTexId = 0u;
+    const auto& skyboxMat = assets.materials.GetItemRef(scene.skybox.mesh.hMaterial);
+    Handle skyboxTextureHandle = skyboxMat.TryFindTextureDefinitionHandle(ID_SKYBOX_CUBEMAP);
+
+    if (!skyboxTextureHandle.IsEmpty()) {
+        auto& texture = assets.textures.GetItemRef(skyboxTextureHandle);
+        if (assets.textures.IsNullItem(texture) == false) {
+            skyboxTexId = texture.graphicsID;
+        }
+    }
+    if (skyboxTexId == 0) { // if still failed to find
+        auto& texture = assets.textures.GetItemRef(assets.defaultWhiteTexture);
+        skyboxTexId = texture.graphicsID;
+    }
+    return skyboxTexId;
 }
 
 //endregion
@@ -87,15 +145,17 @@ void GL_InitMaterialParametersDefault3D(Material& material, AssetManager& assets
     const f32 shade = 0.96f;
     material.SetVectorDefinition(ID_ColorTint, {shade, shade, shade, 1.0});
 
-    material.SetFloatDefinition(ID_Smoothness, .25f);
-    // material.SetFloatDefinition(ID_METALLIC, .1f);
+    material.passSkybox = true;
+    material.skyboxBinding = 4;
+    material.SetFloatDefinition(ID_ROUGHNESS, 0.05f);
     material.SetFloatDefinition(ID_SSR_POWER, 0.0f);
 
-    material.SetTextureDefinition(ID_BASE_MAP, assets.defaultWhiteTexture, 0);
-    material.SetTextureDefinition(ID_NORMAL_MAP, assets.defaultNormal, 1);
-    material.SetTextureDefinition(ID_SKYBOX_CUBEMAP, assets.skyboxTexture, 2);
+    material.SetTextureDefinitionHandle(ID_BASE_MAP, assets.defaultWhiteTexture, 0);
+    material.SetTextureDefinitionHandle(ID_NORMAL_MAP, assets.defaultNormalTexture, 1);
+    material.SetTextureDefinitionHandle(ID_ORM_MAP, assets.defaultORMTexture, 2);
+    material.SetTextureDefinitionHandle(ID_SKYBOX_CUBEMAP, Handle(0,0), 3);
 
-    material.SetVectorDefinition(ID_BASE_MAP_TO, {1.0f, 1.0f, 0.0f, 0.0f});
+    material.SetVectorDefinition(ID_BASE_MAP_ST, {1.0f, 1.0f, 0.0f, 0.0f});
 }
 
 
@@ -117,10 +177,37 @@ void GL_InitDefaultMaterials(AssetManager& assets) {
         vector4 vec {};
         material.SetVectorDefinition("u_PositionSize", vec);
         material.SetVectorDefinition("u_ScreenResolution", vec);
-        material.SetFloatDefinition("_GAMMA", 1);
         GL_InitMaterialProperties(material, assets);
     }
+    // UI Quad 1 channel
+    {
+        auto& material = assets.materials.GetNewObjectAndHandle(assets.materialUIQuadSingleChannel);
+        material.shaderName = "UIQuadSingleChannel";
+        material.shaderHandle = assets.FindShaderByName("UIQuadSingleChannel");
+        material.passTime = false;
+        material.passCameraPosition = false;
+        material.didInit = true;
+        vector4 vec {100, 100};
+        material.SetVectorDefinition("u_PositionSize", vec);
+        material.SetVectorDefinition("u_ScreenResolution", vec);
+        GL_InitMaterialProperties(material, assets);
+    }
+    // UI Quad 1 Biom
+    {
+        auto& material = assets.materials.GetNewObjectAndHandle(assets.materialBiom);
+        material.shaderName = "UIQuadBiom";
+        material.shaderHandle = assets.FindShaderByName("UIQuadBiom");
+        material.passTime = false;
+        material.passCameraPosition = false;
+        material.didInit = true;
+        vector4 vec {100, 100};
+        material.SetVectorDefinition("u_PositionSize", vec);
+        material.SetVectorDefinition("u_ScreenResolution", vec);
+        GL_InitMaterialProperties(material, assets);
+    }
+
 }
+
 
 void GL_InitMaterialProperties(Material& material,
                                AssetManager& assets) {
@@ -140,11 +227,11 @@ void GL_InitMaterialProperties(Material& material,
     }
     auto& shader = assets.shaders.GetItemRef(material.shaderHandle);
     auto shaderId = shader.GetShaderId();
-    glUseProgram(shaderId);
+    GL_UseShaderAndCount(shaderId);
 
     for (auto i = 0; i < material.floatsDefinitions.size(); i++) {
         auto& paramName = material.floatsDefinitions[i].first;
-        u32 uniformLocation = glGetUniformLocation(shaderId, paramName.c_str());
+        i32 uniformLocation = glGetUniformLocation(shaderId, paramName.c_str());
 #ifdef LOG_INIT_PROPERTIES
         std::cout<<"[Material.Float] [shader "<<shaderId<<"] Name: "<<paramName<<", uniformLocation: "<<uniformLocation<<std::endl;
 #endif
@@ -160,47 +247,24 @@ void GL_InitMaterialProperties(Material& material,
         material.vectors.emplace_back(uniformLocation, material.vectorsDefinitions[i].second);
     }
 
-    for (auto i = 0; i < material.texturesDefinitions.size(); i++) {
-        assets.GetDefault3D();
-        auto& paramName = material.texturesDefinitions[i].first;
-        auto& nameBindingPair = material.texturesDefinitions[i].second;
-
-        TextureHandle textureHandle = nameBindingPair.assetHandle;
-        i32 uniformLocation = nameBindingPair.binding;
-        if (textureHandle.IsEmpty()) {
-            textureHandle.Copy(assets.defaultWhiteTexture);
+    for (auto i = 0; i < material.textureHandleDefinition.size(); i++) {
+        auto& paramName = material.textureHandleDefinition[i].first;
+        auto& deff = material.textureHandleDefinition[i].second;
+        TextureHandle tHandle = deff.assetHandle;
+        if (tHandle.IsEmpty()) {
+            tHandle.Copy(assets.defaultWhiteTexture);
         }
-        material.textures.emplace_back(uniformLocation, MaterialTextureProp(textureHandle, uniformLocation));
+        material.textures.emplace_back(deff.binding, HandleBindingPair(tHandle, deff.binding));
+        std::cout << "[Material.Texture] [shader " << shaderId << "] Param: "<<paramName<<" binding: "<<deff.binding<<" handle: "<<tHandle.index<<" "<<tHandle.generation<<std::endl;
 #ifdef LOG_INIT_PROPERTIES
-        std::cout << "[Material.Texture] [shader " << shaderId << "] Param: " << paramName << " uniformLocation: " << uniformLocation << std::endl;
 #endif
     }
-    glUseProgram(0);
-}
-
-
-void GL_UpdateFloatProperty(Shader& shader, const char* name, const f32 value) {
-    auto shaderId = shader.GetShaderId();
-    glUseProgram(shaderId);
-    shader.SetFloat(name, value);
-    glUseProgram(0);
-}
-
-void GL_UpdateVector3Property(Shader& shader, const char* name, const vec3 value) {
-    auto shaderId = shader.GetShaderId();
-    glUseProgram(shaderId);
-    shader.SetVec3(name, value);
-    glUseProgram(0);
-}
-
-void GL_UpdateVector4Property(Shader& shader, const char* name, const vec4 value) {
-    auto shaderId = shader.GetShaderId();
-    glUseProgram(shaderId);
-    shader.SetVec4(name, value);
-    glUseProgram(0);
+    GL_UseShaderAndCount(0);
 }
 
 // endregion
+
+
 
 
 // region Render-Target Framebuffer INIT
@@ -217,6 +281,10 @@ void GL_ResizeRenderTarget(i32 width,
     glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, width, height, 0, RENDER_TEX_IN_FORMAT, GL_FLOAT, nullptr);
     glBindTexture(GL_TEXTURE_2D, target.normalTexture);
     glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, width, height, 0, RENDER_TEX_IN_FORMAT, GL_FLOAT, nullptr);
+    glBindTexture(GL_TEXTURE_2D, target.ormTexture);
+    glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, width, height, 0, RENDER_TEX_IN_FORMAT, GL_FLOAT, nullptr);
+
+
     glBindTexture(GL_TEXTURE_2D, target.depthTexture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, width, height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
 
@@ -234,12 +302,14 @@ void GL_ResizeRenderTarget(i32 width,
     glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, width, height, 0, RENDER_TEX_IN_FORMAT, GL_FLOAT, nullptr);
 
     i32 lvl = 0;
-    for (auto& mm: stack.bloomMipmaps) {
-        f32 divisor = (f32) pow(2.0, lvl + 1);
-        f32 mip_width = ((f32) width / divisor);
-        f32 mip_height = ((f32) height / divisor);
+    for (auto& mm : stack.bloomMipmaps) {
+        const i32 divisor = 1 << (lvl + 1);
+        const i32 mipW = max(1, width / divisor);
+        const i32 mipH = max(1, height / divisor);
+        mm.sizeX = static_cast<f32>(mipW);
+        mm.sizeY = static_cast<f32>(mipH);
         glBindTexture(GL_TEXTURE_2D, mm.texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, mip_width, mip_height, 0, RENDER_TEX_IN_FORMAT, GL_FLOAT, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, mipW, mipH, 0, RENDER_TEX_IN_FORMAT, GL_FLOAT, nullptr);
         lvl++;
     }
 
@@ -337,10 +407,7 @@ void GL_BuildPostProcessStack(PostProcessStack& stack,
     GL_CleanState();
 }
 
-
-void GL_BuildRenderTarget(RenderTarget& target,
-                          i32 width,
-                          i32 height) {
+void GL_AllocateScreenOutputQuad(u32 *vao, u32 *vbo) {
     f32 quadVertices[] = {
         // positions    // uvs
         -1.0f, +1.0f,   0.0f, 1.0f,
@@ -350,28 +417,38 @@ void GL_BuildRenderTarget(RenderTarget& target,
         +1.0f, -1.0f,   1.0f, 0.0f,
         +1.0f, +1.0f,   1.0f, 1.0f
     };
-
-    target.width = width;
-    target.height = height;
-
-    glGenVertexArrays(1, &target.quadVAO);
-    glGenBuffers(1, &target.quadVBO);
-    glBindVertexArray(target.quadVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, target.quadVBO);
+    glGenVertexArrays(1, vao);
+    glGenBuffers(1, vbo);
+    glBindVertexArray(*vao);
+    glBindBuffer(GL_ARRAY_BUFFER, *vbo);
     glBufferData(GL_ARRAY_BUFFER, sizeof(quadVertices), &quadVertices, GL_STATIC_DRAW);
-
     // Vertices
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(f32), (const void*) (0 * sizeof(f32)));
     // UVs
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(f32), (const void*) (2 * sizeof(f32)));
+
+    //Cleaning
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+
+void GL_BuildRenderTarget(RenderTarget& target,
+                          i32 width,
+                          i32 height) {
+    target.width = width;
+    target.height = height;
+    GL_AllocateScreenOutputQuad(&target.quadVAO, &target.quadVBO);
+
     // Create framebuffer
     glGenFramebuffers(1, &target.mainFB);
     glBindFramebuffer(GL_FRAMEBUFFER, target.mainFB);
 
+    // Color texture (Attachment 0)
     {
-        // Color texture (Attachment 0)
+
         glGenTextures(1, &target.colorTexture);
         glBindTexture(GL_TEXTURE_2D, target.colorTexture);
         glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, width, height, 0, RENDER_TEX_IN_FORMAT, RENDER_TEX_TYPE, nullptr);
@@ -379,6 +456,26 @@ void GL_BuildRenderTarget(RenderTarget& target,
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         // Bind to FB
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target.colorTexture, 0);
+    }
+    // Normals texture (Attachment 1)
+    {
+        glGenTextures(1, &target.normalTexture);
+        glBindTexture(GL_TEXTURE_2D, target.normalTexture);
+        glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, width, height, 0, RENDER_TEX_IN_FORMAT, RENDER_TEX_TYPE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        // Bind to FB
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, target.normalTexture, 0);
+    }
+    // ORM texture (Attachment 1)
+    {
+        glGenTextures(1, &target.ormTexture);
+        glBindTexture(GL_TEXTURE_2D, target.ormTexture);
+        glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, width, height, 0, RENDER_TEX_IN_FORMAT, RENDER_TEX_TYPE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        // Bind to FB
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D, target.ormTexture, 0);
     }
     {
         // Depth Texture (Depth Attachment)
@@ -391,19 +488,9 @@ void GL_BuildRenderTarget(RenderTarget& target,
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, target.depthTexture, 0);
     }
-    {
-        // Normals texture (Attachment 1)
-        glGenTextures(1, &target.normalTexture);
-        glBindTexture(GL_TEXTURE_2D, target.normalTexture);
-        glTexImage2D(GL_TEXTURE_2D, 0, RENDER_TEX_STORE_FORMAT, width, height, 0, RENDER_TEX_IN_FORMAT, RENDER_TEX_TYPE, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        // Bind to FB
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, target.normalTexture, 0);
-    }
     // Attach both textures to attachments
-    GLuint attachments[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
-    glDrawBuffers(2, attachments);
+    GLuint attachments[3] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2};
+    glDrawBuffers(3, attachments);
 
     // unbind into default state
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -412,10 +499,28 @@ void GL_BuildRenderTarget(RenderTarget& target,
 
 void GL_BuildRenderTargets(i32 width, i32 height)
 {
-    std::cout << "[Graphics] Init " << width << "height: " << height << std::endl;
+    std::cout << "[Graphics] GL_BuildRenderTargets ["<<width<<", "<<height<<"]"<< std::endl;
     GL_BuildRenderTarget(renderTarget, width, height);
     GL_BuildPostProcessStack(ppStack, width, height);
     glDisable(GL_FRAMEBUFFER_SRGB);
+
+    glGenBuffers(1, &renderTarget.directionalLightsSSBO);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, renderTarget.directionalLightsSSBO);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, MAX_DIRECTIONAL_LIGHTS * sizeof(GPUDirectionalLight), nullptr, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, renderTarget.directionalLightsSSBO);
+
+    glGenBuffers(1, &renderTarget.pointLightsSSBO);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, renderTarget.pointLightsSSBO);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, MAX_POINT_LIGHTS * sizeof(GPUPointLight), nullptr, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, renderTarget.pointLightsSSBO);
+
+    glGenBuffers(1, &renderTarget.spotLightsSSBO);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, renderTarget.spotLightsSSBO);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, MAX_SPOT_LIGHTS * sizeof(GPUSpotLight), nullptr, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, renderTarget.spotLightsSSBO);
+
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+
 }
 // endregion
 
@@ -479,16 +584,14 @@ void GL_AllocateGUIQuad(UIObject& obj) {
 
     i32 vertexDataCount = 4 * stride;
     i32 indexCount = 6;
-    f32* vertexData = new f32[] {
+    f32 vertexData[] = {
         // POSITION    // UV
         0.0f,  0.0f,   0.0f, 0.0f, // 0
         1.0f,  0.0f,   1.0f, 0.0f, // 1
         1.0f,  1.0f,   1.0f, 1.0f, // 2
         0.0f,  1.0f,   0.0f, 1.0f, // 3
     };
-    i32* indexData = new i32[] {
-        0, 1, 2, 0, 2, 3
-    };
+    i32 indexData[6] = { 0, 1, 2, 0, 2, 3 };
 
     GLuint vao;
     GLuint vbo;
@@ -545,14 +648,9 @@ void GL_AllocateMeshOnGPU(Mesh& mesh, GLuint& vao, GLuint& vbo, GLuint& ebo)
         glEnableVertexAttribArray(attributeIdx);
         attributeIdx++;
     }
-    if (mesh.startIndexColor >= 0) {
-        glVertexAttribPointer(attributeIdx, 4, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexColor * sizeof(f32))); // RGBA
-        glEnableVertexAttribArray(attributeIdx);
-        attributeIdx++;
-    }
     if (mesh.startIndexTangent >= 0) {
         // Tangents
-        glVertexAttribPointer(attributeIdx, 3, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexColor * sizeof(f32))); // RGBA
+        glVertexAttribPointer(attributeIdx, 3, GL_FLOAT, GL_FALSE, strideBytes, (const void*) (mesh.startIndexTangent * sizeof(f32))); // XYZ
         glEnableVertexAttribArray(attributeIdx);
         attributeIdx++;
     }
@@ -644,35 +742,39 @@ void BindRenderTarget(const RenderTarget& target) {
     glCullFace(GL_FRONT);
 }
 
+void GL_BindTexture(const Texture& texture, const int binding) {
+    glBindTextureUnit(binding, texture.graphicsID);
 
-void GL_BindMaterialTextures(const Material& material, AssetManager& assets, bool log = false) {
+    // auto type = GL_TEXTURE_2D;
+    // switch (texture.pixelFormat) {
+    //     case Texture::TEX_FORMAT_sRGB32:
+    //         type = GL_TEXTURE_2D;
+    //         break;
+    //     case Texture::TEX_FORMAT_R32:
+    //         type = GL_TEXTURE_2D;
+    //         break;
+    //     case Texture::TEX_FORMAT_CUBEMAP:
+    //         type = GL_TEXTURE_CUBE_MAP;
+    //         break;
+    //     default:
+    //         type = GL_TEXTURE_2D;
+    //         break;
+    // }
+    // if (texture.name == std::string(TEXTURE_NAME_DEFAULT_NORMAL)) {
+    //     std::cout << "binding texture ["<<texture.name<<"] binding: "<<binding<<"  id: " << texture.graphicsID << std::endl;
+    // }
+    // std::cout << "binding texture ["<<texture.name<<"] binding: "<<binding<<"  id: " << texture.graphicsID << std::endl;
+}
+
+void GL_BindMaterialTextures(const Material& material, AssetManager& assets) {
     for (auto& texturePair: material.textures) {
-        i32 binding = texturePair.first;
-        Texture& texture = assets.textures.GetItemRef(texturePair.second.texHandle);
+        Texture& texture = assets.textures.GetItemRef(texturePair.second.assetHandle);
         if (assets.textures.IsNullItem(texture))
         {
-            // std::cerr<<"Failed to load texture"<<std::endl;
             continue;
         }
-
-        auto type = GL_TEXTURE_2D;
-        switch (texture.pixelFormat) {
-            case Texture::TEX_FORMAT_sRGB32:
-                type = GL_TEXTURE_2D;
-                break;
-            case Texture::TEX_FORMAT_R32:
-                type = GL_TEXTURE_2D;
-                break;
-            case Texture::TEX_FORMAT_CUBEMAP:
-                type = GL_TEXTURE_CUBE_MAP;
-                break;
-            default:
-                type = GL_TEXTURE_2D;
-                break;
-        }
-        auto texBindingLocation = GL_TEXTURE0 + binding;
-        glActiveTexture(texBindingLocation);
-        glBindTexture(type, texture.graphicsID);
+        // std::cout << "BINDING TEXTURE " << texture.name << std::endl;
+        GL_BindTexture(texture, texturePair.first);
     }
 }
 
@@ -684,7 +786,8 @@ static void GL_UseMaterial(const Material& material,
 
     auto& shader = assets.shaders.GetItemRef(material.shaderHandle);
     auto shaderId = shader.GetShaderId();
-    glUseProgram(shaderId);
+    GL_UseShaderAndCount(shaderId);
+
     for (auto& floatPair: material.floats) {
         glUniform1f(floatPair.first, floatPair.second);
     }
@@ -700,6 +803,14 @@ static void GL_UseMaterial(const Material& material,
         SET_VEC4(timeVec, (f32)Time_GetTotal(), (f32)Time_Dt(), 0, 0);
         shader.SetVec4(ID_GlobalTime, timeVec);
     }
+    if (material.passSkybox) {
+        glBindTextureUnit(material.skyboxBinding, frameData.currentSkyboxTex);
+    }
+    // if (shader.IsCompute()) {
+    //     for (auto& temp : material.floatsDefinitions) {
+    //         std::cout << temp.first << " " << temp.second << std::endl;
+    //     }
+    // }
     i32 view_Location = glGetUniformLocation(shaderId, ID_UNIFORM_VIEW);
     i32 proj_Location = glGetUniformLocation(shaderId, ID_UNIFORM_PROJECTION);
     glUniformMatrix4fv(view_Location, 1, GL_FALSE, (f32*)camera.viewMatrix);
@@ -715,14 +826,10 @@ void GL_OpaquePass(GameScene& scene,
                    AssetManager& assets) {
     glBindFramebuffer(GL_FRAMEBUFFER, renderTarget.mainFB); // Main frame buffer
 
-    scene.transforms.GetItemRef(scene.mainLight.transformHandle);
     Transform& cameraTransform = scene.transforms.GetItemRef(camera.transformHandle);
-    Transform& globalLightTransform = scene.transforms.GetItemRef(scene.mainLight.transformHandle);
     vec3 cameraViewDir;
-    vec3 mainLightDir;
-    vec3 camPosition = {cameraTransform.position[0], cameraTransform.position[1], cameraTransform.position[2]};
+    // vec3 camPosition = {cameraTransform.position[0], cameraTransform.position[1], cameraTransform.position[2]};
     Transform_GetFrw(cameraTransform, cameraViewDir);
-    Transform_GetFrw(globalLightTransform, mainLightDir);
 
     vec4& backgroundColor = scene.backgroundColor;
     glClearColor(backgroundColor[0], backgroundColor[1], backgroundColor[2], backgroundColor[3]);
@@ -771,12 +878,11 @@ void GL_OpaquePass(GameScene& scene,
             // Reset State
             glBindTexture(GL_TEXTURE_2D, 0);
             glBindVertexArray(0);
-            glUseProgram(0);
         }
     }
 
     glBindVertexArray(0);
-    glUseProgram(0);
+    GL_UseShaderAndCount(0);
 }
 
 
@@ -785,37 +891,33 @@ void GL_SkyboxPass(GameScene& scene,
                    AssetManager& assets,
                    u32 frameBuffer) {
     auto& skybox = scene.skybox;
-    if (skybox.renderData.hMaterial.IsEmpty()) {
+    if (skybox.mesh.hMaterial.IsEmpty()) {
         return;
     }
-    auto& skyboxMaterial = assets.materials.GetItemRef(skybox.renderData.hMaterial);
+
+    auto& skyboxMaterial = assets.materials.GetItemRef(skybox.mesh.hMaterial);
     auto& camera = scene.camera;
+    Transform& cameraTransform = scene.transforms.GetItemRef(camera.transformHandle);
+
     auto& shader = assets.shaders.GetItemRef(skyboxMaterial.shaderHandle);
     auto shaderId = shader.GetShaderId();
 
-    mat4 viewNoTranslation;
-    camera.GetViewMatrixNoTranslation(viewNoTranslation);
 
     glBindFramebuffer(GL_FRAMEBUFFER, frameBuffer);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
 
     glDepthFunc(GL_LEQUAL);
-    glUseProgram(shaderId);
-    GL_BindMaterialTextures(skyboxMaterial, assets, true);
+    // GL_UseShaderAndCount(shaderId);
+    // GL_BindMaterialTextures(skyboxMaterial, assets);
+    GL_UseMaterial(skyboxMaterial, assets, camera, cameraTransform);
 
+    mat4 viewNoTranslation;
+    camera.GetViewMatrixNoTranslation(viewNoTranslation);
     glUniformMatrix4fv(glGetUniformLocation(shaderId, ID_UNIFORM_VIEW), 1, GL_FALSE, (f32*) viewNoTranslation);
     glUniformMatrix4fv(glGetUniformLocation(shaderId, ID_UNIFORM_PROJECTION), 1, GL_FALSE, (f32*) camera.projectionMatrix);
 
-    for (auto& floatPair: skyboxMaterial.floats) {
-        glUniform1f(floatPair.first, floatPair.second);
-    }
-    for (auto& vecPair: skyboxMaterial.vectors) {
-        vec4 vec = {vecPair.second.x, vecPair.second.y, vecPair.second.z, vecPair.second.w};
-        glUniform4fv(vecPair.first, 1, (const f32*) vec);
-    }
-
-    glBindVertexArray(skybox.renderData.vao);
+    glBindVertexArray(skybox.mesh.vao);
     glDrawArrays(GL_TRIANGLES, 0, 36);
     glDepthFunc(GL_LESS);
 
@@ -824,7 +926,7 @@ void GL_SkyboxPass(GameScene& scene,
 
 
 
-void GL_BlitDepthFromGBuffer(RenderTarget target,
+void GL_CopyDepthBufferToPostProcess(RenderTarget target,
                              PostProcessStack stack) {
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, target.mainFB);
@@ -837,63 +939,6 @@ void GL_BlitDepthFromGBuffer(RenderTarget target,
 }
 
 
-void GL_DeferredLightingPass(RenderTarget target,
-                             PostProcessStack stack,
-                             GameScene& scene,
-                             Camera& camera,
-                             AssetManager& assets) {
-
-    auto outputFB = stack.postProcessA_FB;
-    GL_PrepareRenderFrameBufferToScreen(outputFB);
-    glDisable(GL_DEPTH_TEST);
-
-    Transform& cameraTransform = scene.transforms.GetItemRef(camera.transformHandle);
-    Transform& globalLightTransform = scene.transforms.GetItemRef(scene.mainLight.transformHandle);
-    vec3 cameraViewDir;
-    vec3 mainLightDir;
-    mat4 inverseProjection;
-    mat4 inverseView;
-
-    Transform_GetFrw(cameraTransform, cameraViewDir);
-    Transform_GetFrw(globalLightTransform, mainLightDir);
-    glm_mat4_inv(camera.projectionMatrix, inverseProjection);
-    glm_mat4_inv(camera.viewMatrix, inverseView);
-
-    auto& shader = assets.GetShader(assets.shaderDefault3DLight);
-    auto shaderId = shader.GetShaderId();
-    glUseProgram(shaderId);
-    // std::cout << "SHADER FOR LIGHTING: " << shaderId << " " << shader.GetName() << std::endl;
-
-    shader.SetVec3(ID_UNIFORM_VIEW_POS, cameraTransform.position);
-    shader.SetMat4("MATRIX_INVERSE_PROJECTION", inverseProjection);
-    shader.SetMat4("MATRIX_INVERSE_VIEW", inverseView);
-
-    shader.SetVec3("DIRECTIONAL_LIGHT.direction", mainLightDir);
-    shader.SetVec3("DIRECTIONAL_LIGHT.color", scene.mainLight.color);
-    shader.SetFloat("DIRECTIONAL_LIGHT.intensity", scene.mainLight.intensity);
-
-    // Binding g buffers
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, target.colorTexture);
-
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, target.normalTexture);
-
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, target.depthTexture);
-
-    // Set skybox texture for reflections
-    if (scene.skybox.textureHandle.IsEmpty() == false) {
-        auto& texture = assets.textures.GetItemRef(scene.skybox.textureHandle);
-        glActiveTexture(GL_TEXTURE3);
-        glBindTexture(GL_TEXTURE_CUBE_MAP, texture.graphicsID);
-    }
-
-    GL_RenderScreenQuad(target);
-    glEnable(GL_DEPTH_TEST);
-}
-
-
 void GL_Windows_EndFrame(Engine& engine) {
     if (engine.mainWin != nullptr) {
         SwapBuffers(engine.mainWin->dc);
@@ -903,13 +948,138 @@ void GL_Windows_EndFrame(Engine& engine) {
 
 
 
+
+//region Deferred-Lighting
+
+template <typename T>
+static i32 UploadAndBindLightSSBO(u32 ssbo, u32 binding, const std::vector<T>& data) {
+    const u32 count = static_cast<u32>(data.size());
+    if (count > 0) {
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, ssbo);
+        glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0,
+                        static_cast<GLsizeiptr>(count * sizeof(T)),
+                        data.data());
+    }
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, ssbo);
+    return static_cast<i32>(count);
+}
+
+void GatherLights(GameScene& scene, Camera& camera) {
+
+    // Directional lights
+    frameData.visibleDirLights.clear();
+    const size_t dirCount = min(scene.sunLights.size(), static_cast<size_t>(MAX_DIRECTIONAL_LIGHTS));
+    for (size_t i = 0; i < dirCount; i++) {
+        frameData.visibleDirLights.push_back(scene.sunLights[i].light);
+    }
+
+    // Point lights
+    frameData.visiblePointLights.clear();
+    const size_t pointCount = min(scene.pointLights.size(), static_cast<size_t>(MAX_POINT_LIGHTS));
+    for (size_t i = 0; i < pointCount; i++) {
+        frameData.visiblePointLights.push_back(scene.pointLights[i].light);
+    }
+
+    // Spot-lights (normalize direction & precompute cosines on CPU)
+    frameData.visibleSpotLights.clear();
+    const size_t spotCount = min(scene.spotLights.size(), static_cast<size_t>(MAX_SPOT_LIGHTS));
+    for (size_t i = 0; i < spotCount; i++) {
+        const SpotLight& src = scene.spotLights[i];
+
+        vec3 dir = { src.direction.x, src.direction.y, src.direction.z };
+        if (glm_vec3_norm2(dir) > 0.0001f) {
+            glm_vec3_normalize(dir);
+        } else {
+            dir[0] = 0.0f; dir[1] = -1.0f; dir[2] = 0.0f;
+        }
+
+        const f32 innerAngle = min(src.angleInner, src.angleOuter);
+        const f32 outerAngle = max(src.angleInner, src.angleOuter);
+        const f32 cosInner   = std::cos(glm_rad(innerAngle));
+        const f32 cosOuter   = std::cos(glm_rad(outerAngle));
+
+        GPUSpotLight gpu {};
+        gpu.positionRadius = src.light.positionRadius;
+        gpu.colorIntensity = src.light.colorIntensity;
+        gpu.directionInner = vector4(dir[0], dir[1], dir[2], cosInner);
+        gpu.outerPad       = vector4(cosOuter, 0.0f, 0.0f, 0.0f);
+        frameData.visibleSpotLights.push_back(gpu);
+    }
+
+
+}
+
+
+void GL_DeferredLightingPass(RenderTarget target,
+                             PostProcessStack stack,
+                             GameScene& scene,
+                             Camera& camera,
+                             AssetManager& assets,
+                             const RendererViewMode& mode) {
+
+    GatherLights(scene, camera);
+
+    Handle shaderH = GetLightingShaderHandle(assets, mode);
+    Transform& cameraTransform = scene.transforms.GetItemRef(camera.transformHandle);
+    mat4 inverseProjection;
+    mat4 inverseView;
+
+    u32 skyboxTexId = FindSkyboxTexture(assets, scene);
+    auto outputFB = stack.postProcessA_FB;
+    GL_PrepareRenderFrameBufferToScreen(outputFB);
+    glDisable(GL_DEPTH_TEST);
+
+    glm_mat4_inv(camera.projectionMatrix, inverseProjection);
+    glm_mat4_inv(camera.viewMatrix, inverseView);
+
+    auto& shader = assets.GetShader(shaderH);
+    auto shaderId = shader.GetShaderId();
+    GL_UseShaderAndCount(shaderId);
+
+    shader.SetVec3(ID_UNIFORM_VIEW_POS, cameraTransform.position);
+    shader.SetMat4("MATRIX_INVERSE_PROJECTION", inverseProjection);
+    shader.SetMat4("MATRIX_INVERSE_VIEW", inverseView);
+
+    vec3 ambientRGB = { scene.ambientLightColor[0], scene.ambientLightColor[1], scene.ambientLightColor[2] };
+    shader.SetVec3("_AMBIENT_LIGHT_COLOR", ambientRGB);
+    shader.SetFloat("_AMBIENT_LIGHT_INTENSITY", scene.ambientLightColor[3]);
+
+    const i32 dirCount   = UploadAndBindLightSSBO(target.directionalLightsSSBO, 0, frameData.visibleDirLights);
+    const i32 pointCount = UploadAndBindLightSSBO(target.pointLightsSSBO,       1, frameData.visiblePointLights);
+    const i32 spotCount  = UploadAndBindLightSSBO(target.spotLightsSSBO,        2, frameData.visibleSpotLights);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    std::cout
+    << "dirCount: " << dirCount << "   "
+    << "pointCount: " << pointCount << "   "
+    << "spotCount: " << spotCount  << "   "
+    << std::endl;
+
+    shader.SetInt(ID_DIRECTIONAL_LIGHTS_COUNT, dirCount);
+    shader.SetInt(ID_POINT_LIGHTS_COUNT,       pointCount);
+    shader.SetInt(ID_SPOT_LIGHTS_COUNT,        spotCount);
+
+    glBindTextureUnit(0, target.colorTexture);  // gAlbedo
+    glBindTextureUnit(1, target.normalTexture); // gNormal
+    glBindTextureUnit(2, target.ormTexture);    // gORM
+    glBindTextureUnit(3, target.depthTexture);  // gDepth
+    glBindTextureUnit(4, skyboxTexId);          // skybox
+
+    GL_RenderScreenQuad(target);
+    glEnable(GL_DEPTH_TEST);
+}
+
+//endregion
+
+
+
+
 // region Dev-Render options
 void GL_RenderDepthOnly(const RenderTarget& target,
                         Shader& shader,
                         Camera& camera) {
     GL_PrepareRenderFrameBufferToScreen(0);
     auto shaderId = shader.GetShaderId();
-    glUseProgram(shaderId);
+    GL_UseShaderAndCount(shaderId);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, target.depthTexture);
     glUniform1i(glGetUniformLocation(shaderId, ID_DEPTH_TEX), 0);
@@ -925,7 +1095,7 @@ void GL_RenderNormalsOnly(const RenderTarget& target,
                           Camera& camera) {
     GL_PrepareRenderFrameBufferToScreen(0);
     auto shaderId = shader.GetShaderId();
-    glUseProgram(shaderId);
+    GL_UseShaderAndCount(shaderId);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, target.normalTexture);
     glUniform1i(glGetUniformLocation(shaderId, ID_NORMALS_TEX), 0);
@@ -938,7 +1108,7 @@ void GL_RenderColorsOnly(const RenderTarget& target,
                          Camera& camera) {
     GL_PrepareRenderFrameBufferToScreen(0);
     auto shaderId = shader.GetShaderId();
-    glUseProgram(shaderId);
+    GL_UseShaderAndCount(shaderId);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, target.colorTexture);
     glUniform1i(glGetUniformLocation(shaderId, ID_COLOR_TEX), 0);
@@ -970,56 +1140,50 @@ void GL_InitInstanceBuffer(InstanceBuffer& buffer) {
     glBindVertexArray(0);
 }
 
-
 void GL_InitVegetationBuffer(VegetationBuffer& buffer, u32 bufferMaxLengthInUnits) {
+    constexpr GLsizeiptr GRASS_INST_STRUCT_SIZE = sizeof(vec4) + sizeof(vec4);
 
-    constexpr i32 GRASS_INST_STRUCT_SIZE = (sizeof(vec4) + sizeof(vec4)); // GPU based struct, only contains 2 vector4
-
-    // upload the combined mesh to the GPU
     GL_AllocateMeshOnGPU(buffer.combinedMesh.mesh, buffer.vao, buffer.vbo, buffer.ebo);
-    u32 typesCount = buffer.combinedMesh.subMeshes.size();
+    const u32 typesCount = static_cast<u32>(buffer.combinedMesh.subMeshes.size());
+    if (typesCount == 0) {
+        return;
+    }
+
+    const GLsizeiptr totalInstancesBytes =
+        static_cast<GLsizeiptr>(bufferMaxLengthInUnits) * GRASS_INST_STRUCT_SIZE * typesCount;
+
     glGenBuffers(1, &buffer.instancesSSBO);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer.instancesSSBO);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, bufferMaxLengthInUnits * typesCount * GRASS_INST_STRUCT_SIZE, nullptr, GL_DYNAMIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer.instancesSSBO); // binding = 0
+    glBufferData(GL_SHADER_STORAGE_BUFFER, totalInstancesBytes, nullptr, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer.instancesSSBO);
 
-    constexpr u32 MAX_CMD_COUNT = 8;
-    DrawIndirectCommand cmds[MAX_CMD_COUNT];
-    // count
-    // instanceCount
-    // firstIndex
-    // baseVertex
-    // baseInstance
-    for (i32 i = 0; i < typesCount; i++) {
-        cmds[i] = {
-            buffer.combinedMesh.subMeshes[i].indexCount,     // count
-            0,     // instanceCount
-            buffer.combinedMesh.subMeshes[i].indexStartIdx,   // firstIndex
-            0,     // baseVertex
-            bufferMaxLengthInUnits * i  // baseInstance
+    std::vector<DrawIndirectCommand> drawCommands(typesCount);
+    for (u32 i = 0; i < typesCount; i++) {
+        const auto& submesh = buffer.combinedMesh.subMeshes[i];
+        drawCommands[i] = {
+            submesh.indexCount, // count
+            0, // instanceCount
+            submesh.indexStartIdx, // firstIndex
+            0, // baseVertex
+            bufferMaxLengthInUnits * i // baseInstance
         };
     }
 
     glGenBuffers(1, &buffer.indirectCommandBuffer);
     glBindBuffer(GL_DRAW_INDIRECT_BUFFER, buffer.indirectCommandBuffer);
-    glBufferData(GL_DRAW_INDIRECT_BUFFER, sizeof(DrawIndirectCommand) * typesCount, &cmds, GL_DYNAMIC_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffer.indirectCommandBuffer); // binding = 1
-    // clearing
+    glBufferData(GL_DRAW_INDIRECT_BUFFER,
+                 static_cast<GLsizeiptr>(sizeof(DrawIndirectCommand) * typesCount),
+                 drawCommands.data(),
+                 GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffer.indirectCommandBuffer);
+
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
     glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 }
 
-
-
 void GL_InstancedPass(RenderTarget& target, AssetManager& assets, Camera& camera, GameScene& scene)
 {
-    scene.transforms.GetItemRef(scene.mainLight.transformHandle);
     Transform& cameraTransform = scene.GetCameraTransform();
-    Transform& globalLightTransform = scene.transforms.GetItemRef(scene.mainLight.transformHandle);
-    vec3 cameraViewDir;
-    vec3 mainLightDir;
-    vec3 camPosition = {cameraTransform.position[0], cameraTransform.position[1], cameraTransform.position[2]};
-
     glBindFramebuffer(GL_FRAMEBUFFER, target.mainFB);
 
     glEnable(GL_DEPTH_TEST);
@@ -1061,11 +1225,7 @@ void GL_InstancedPass(RenderTarget& target, AssetManager& assets, Camera& camera
 
 void GL_VegetationPass(AssetManager& assets, Camera& camera, GameScene& scene) {
     glDisable(GL_CULL_FACE);
-    scene.transforms.GetItemRef(scene.mainLight.transformHandle);
     Transform& camTransform = scene.GetCameraTransform();
-    // Transform& globalLightTransform = scene.transforms.GetItemRef(scene.mainLight.transformHandle);
-    // vec3 cameraViewDir;
-    // vec3 mainLightDir;
 
     for(auto& buffer : scene.vegetationBuffers.slots) {
         if (buffer.active == false) {
@@ -1074,7 +1234,7 @@ void GL_VegetationPass(AssetManager& assets, Camera& camera, GameScene& scene) {
         u32 commandsCount = buffer.combinedMesh.subMeshes.size();
 
         Material& computeMaterial = assets.materials.GetItemRef(buffer.computeMaterial);
-        Material& renderMaterial = assets.materials.GetItemRef(buffer.hMaterial);
+        Material& renderMaterial = assets.materials.GetItemRef(buffer.renderMaterial);
 
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer.indirectCommandBuffer);
 
@@ -1122,7 +1282,6 @@ void GL_VegetationPass(AssetManager& assets, Camera& camera, GameScene& scene) {
 void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera, AssetManager& assets) {
 
     if (scene.terrain.isBuilt == false) {
-        std::cerr << "no terrain built" << std::endl;
         return;
     }
     Terrain& terrain = scene.terrain;
@@ -1137,13 +1296,13 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
     Shader& shader = assets.shaders.GetItemRef(material.shaderHandle);
     auto shaderId = shader.GetShaderId();
 
-    f32 worldSize = terrain.worldSize;
-    vec4 sizeScaleVec = {
-        (worldSize),
-        (worldSize),
-        terrain.config.heightScale,
-        1.0
-    };
+    // f32 worldSize = terrain.worldSize;
+    // vec4 sizeScaleVec = {
+    //     (worldSize),
+    //     (worldSize),
+    //     terrain.config.heightScale,
+    //     1.0
+    // };
     // Get frustum planes
     mat4 viewProj;
     glm_mat4_mul(camera.projectionMatrix, camera.viewMatrix, viewProj);
@@ -1172,7 +1331,6 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
     glDisable(GL_BLEND);
     glBindFramebuffer(GL_FRAMEBUFFER, renderTarget.mainFB);
     GL_UseMaterial(material, assets, camera, camTransform);
-    shader.SetVec4(ID_TerrainSize, sizeScaleVec);
 
     i32 model_Location = glGetUniformLocation(shaderId, ID_UNIFORM_MODEL);
     i32 view_Location = glGetUniformLocation(shaderId, ID_UNIFORM_VIEW);
@@ -1185,7 +1343,7 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
     f32 terrainY = transform.position[1];
     f32 camx = camTransform.position[0];
     f32 camz = camTransform.position[2];
-    if (terrain.fixTerrain) {
+    if (terrain.config.fixTerrain) {
         camx = 0;
         camz = 0;
     }
@@ -1442,7 +1600,7 @@ void GL_TerrainPass(RenderTarget& renderTarget, GameScene& scene, Camera& camera
     // Reset State
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindVertexArray(0);
-    glUseProgram(0);
+    GL_UseShaderAndCount(0);
 }
 
 //endregion
@@ -1474,7 +1632,7 @@ void SSR(const RenderTarget& target,
 
     Shader& shaderSSR = assets.GetShader(assets.shaderSSR);
     auto ssrShaderId = shaderSSR.GetShaderId();
-    glUseProgram(ssrShaderId);
+    GL_UseShaderAndCount(ssrShaderId);
 
     mat4 inverseProjection;
     glm_mat4_inv(camera.projectionMatrix, inverseProjection);
@@ -1482,24 +1640,26 @@ void SSR(const RenderTarget& target,
     shaderSSR.SetMat4(ID_UNIFORM_PROJECTION, camera.projectionMatrix);
     shaderSSR.SetMat4(ID_UNIFORM_PROJECTION_INVERSE, inverseProjection);
 
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, stack.postProcessA_Texture);
-    glUniform1i(glGetUniformLocation(ssrShaderId, ID_COLOR_TEX), 0);
-
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, target.normalTexture);
-    glUniform1i(glGetUniformLocation(ssrShaderId, ID_NORMALS_TEX), 1);
-
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, stack.postProcessA_DepthTex);
-    glUniform1i(glGetUniformLocation(ssrShaderId, ID_DEPTH_TEX), 2);
-
     glUniform1f(glGetUniformLocation(ssrShaderId, ID_FAR_PLANE), camera.farPlane);
     glUniform1f(glGetUniformLocation(ssrShaderId, ID_NEAR_PLANE), camera.nearPlane);
 
+    glBindTextureUnit(0, stack.postProcessA_Texture);
+    glBindTextureUnit(1, target.normalTexture);
+    glBindTextureUnit(2, stack.postProcessA_DepthTex);
+
+    // glActiveTexture(GL_TEXTURE0);
+    // glBindTexture(GL_TEXTURE_2D, stack.postProcessA_Texture);
+    // glUniform1i(glGetUniformLocation(ssrShaderId, ID_COLOR_TEX), 0);
+    //
+    // glActiveTexture(GL_TEXTURE1);
+    // glBindTexture(GL_TEXTURE_2D, target.normalTexture);
+    // glUniform1i(glGetUniformLocation(ssrShaderId, ID_NORMALS_TEX), 1);
+    //
+    // glActiveTexture(GL_TEXTURE2);
+    // glBindTexture(GL_TEXTURE_2D, stack.postProcessA_DepthTex);
+    // glUniform1i(glGetUniformLocation(ssrShaderId, ID_DEPTH_TEX), 2);
+
     GL_RenderScreenQuad(target);
-    // glBindVertexArray(target.quadVAO);
-    // glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
 
@@ -1513,10 +1673,11 @@ void Bloom(const RenderTarget& target,
 
 
     auto sourceFrameTextureId =  readFromBufferA ? stack.postProcessA_Texture : stack.postProcessB_Texture;
-
     // Downsampling
-    auto count = stack.bloomMipmaps.size();
+    i32 count = stack.bloomMipmaps.size();
     for (size_t pass = 0; pass < count; pass++) {
+
+
         auto& mip = stack.bloomMipmaps[pass];
         vec2 dim = {1.0f / mip.sizeX, 1.0f / mip.sizeY};
         GLuint shaderId{};
@@ -1525,9 +1686,10 @@ void Bloom(const RenderTarget& target,
         glViewport(0, 0, mip.sizeX, mip.sizeY);
         // USING DIFFERENT SHADER FOR 1st pass
         if (pass == 0) {
+
             auto& downSampleFShader = assets.GetShader(assets.shaderBloomDownsampleFirst);
             shaderId = downSampleFShader.GetShaderId();
-            glUseProgram(shaderId);
+            GL_UseShaderAndCount(shaderId);
 
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, sourceFrameTextureId);
@@ -1540,7 +1702,7 @@ void Bloom(const RenderTarget& target,
             auto& prevMip = stack.bloomMipmaps[pass - 1];
             Shader& downSampleShader = assets.GetShader(assets.shaderBloomDownsample);
             shaderId = downSampleShader.GetShaderId();
-            glUseProgram(shaderId);
+            GL_UseShaderAndCount(shaderId);
 
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, prevMip.texture);
@@ -1556,7 +1718,7 @@ void Bloom(const RenderTarget& target,
 
         auto& upSampleShader = assets.GetShader(assets.shaderBloomUpSample);
         auto shaderId = upSampleShader.GetShaderId();
-        glUseProgram(shaderId);
+        GL_UseShaderAndCount(shaderId);
         upSampleShader.SetFloat("u_FilterRadius", 0.005f);
 
         for (i32 pass = count - 1; pass >= 1; pass--) {
@@ -1584,7 +1746,7 @@ void Bloom(const RenderTarget& target,
 
         glViewport(0, 0, target.width, target.height);
         auto& composeShader = assets.GetShader(assets.shaderBloomComposite);
-        glUseProgram(composeShader.GetShaderId());
+        GL_UseShaderAndCount(composeShader.GetShaderId());
 
         composeShader.SetFloat("u_Exposure", BloomExposure);
         glActiveTexture(GL_TEXTURE0);
@@ -1598,29 +1760,25 @@ void Bloom(const RenderTarget& target,
 
 
 void GL_PostProcessPass(const RenderTarget& target,
-                          const PostProcessStack& stack,
-                          AssetManager& assets,
-                          Camera& camera,
-                          const GraphicsSettings& settings) {
+                        const PostProcessStack& stack,
+                        AssetManager& assets,
+                        Camera& camera,
+                        const GraphicsSettings& settings) {
 
-    bool readBufferA = true;
+    i32 buffer = 0;
     // SSR writes to B_Buffer
     if (settings.PostProcess_SSR) {
         SSR(target, stack, camera, assets);
-        readBufferA = false;
+        buffer++;
     }
     // Bloom writes to A_Buffer
     if (settings.PostProcess_Bloom) {
-        Bloom(target, stack, assets, readBufferA, settings.BloomExposure, settings.BloomThreshold);
-        readBufferA = true;
+        Bloom(target, stack, assets, buffer%2==0, settings.BloomExposure, settings.BloomThreshold);
+        buffer++;
     }
 
-    // Final Screen output
-    {
-        GL_RenderPostProcessBufferToScreen(stack, settings, assets, readBufferA);
-    }
-
-    GL_CleanState();
+    u32 finalTex = buffer%2==0 ? stack.postProcessA_Texture : stack.postProcessB_Texture;
+    GL_RenderPostProcessBufferToScreen(settings, assets, finalTex);
 }
 //endregion
 
@@ -1652,14 +1810,19 @@ void GL_UIPass(RenderTarget& target, GameScene& scene, AssetManager& assets, Edi
     for (size_t i = 0; i < count; i++) {
         Handle h = scene.activeUIHandles[i];
         auto& uiObj = scene.uiObjects.GetItemRef(h);
-
         auto& material = assets.materials.GetItemRef(uiObj.hMaterial);
         auto& shader = assets.shaders.GetItemRef(material.shaderHandle);
-        i32 mainTexLoc = shader.GetUniformLocation("mainTex");
-        material.SetTextureData(mainTexLoc, uiObj.hMainTex, 0);
 
+        GL_UseShaderAndCount(shader.GetShaderId());
         GL_UseMaterial(material, assets, scene.camera, camTransform);
+        GL_UseShaderAndCount(shader.GetShaderId());
+
         vec4 positionSize = {uiObj.position[0], uiObj.position[1], uiObj.size[0], uiObj.size[1]};
+        if (!uiObj.hMainTex.IsEmpty()) {
+            Texture& tex = assets.textures.GetItemRef(uiObj.hMainTex);
+            GL_BindTexture(tex, 0);
+        }
+        shader.SetFloat("_ShadeTint", uiObj.shadeTint);
         shader.SetVec4("u_PositionSize", positionSize);
         shader.SetVec2("u_ScreenResolution", screenSize);
 
@@ -1686,68 +1849,46 @@ void GL_RenderScene(Engine& engine) {
     BindRenderTarget(renderTarget);
     auto& settings = engine.graphicsSettings;
     auto& camera = engine.scene.camera;
-    auto& assets = engine.assetManager;
-    bool postProcess = settings.PostProcess_On;
-    bool devDepths = settings.DevRenderDepths;
-    bool devNormals = settings.DevRenderNormals;
-    bool devUvs = settings.DevRenderUvs;
-    bool pp_ssr = settings.PostProcess_SSR;
-    bool pp_bloom = settings.PostProcess_Bloom;
-    bool pp_dof = settings.PostProcess_DOF;
-    bool pp_ssao = settings.PostProcess_SSAO;
-    bool pp_bw = settings.PostProcess_BW;
+    auto& assets = engine.assets;
+    GameScene& scene = engine.scene;
 
-    if (devDepths || devNormals || devUvs) {
+    frameData.currentSkyboxTex = FindSkyboxTexture(assets, scene);
+
+    bool postProcess = settings.PostProcess_On;
+    if (engine.renderViewMode.shadingMode != RendererViewMode::Full_Lighting) {
         postProcess = false;
     }
 
 #ifdef DEBUG_FLAGS
-    std::cout << "postProcess: " << postProcess << ", "; std::cout << "devDepths: " << devDepths << ", "; std::cout << "devNormals: " << devNormals << ", "; std::cout << "devUvs: " << devUvs << ", "; std::cout << "devUvs: " << devUvs << ", "; std::cout << "pp_ssr: " << pp_ssr << ", "; std::cout << "pp_bloom: " << pp_bloom << ", "; std::cout << "pp_dof: " << pp_dof << ", "; std::cout << "pp_ssao: " << pp_ssao << ", "; std::cout << "pp_bw: " << pp_bw << ", "; std::cout << std::endl;
+    std::cout << "postProcess: "<<postProcess<<", ShadingMode:"<<engine.renderViewMode.shadingMode<<std::endl;
 #endif
-
-    auto& scene = engine.scene;
-    if (settings.ForceSceneColorOverride) {
-        CopyVector4IntoGLM4(settings.Ambient_Light_Color, scene.ambientLightColor);
-        CopyVector4IntoGLM4(settings.Direct_Light_Color, scene.mainLight.color);
-        scene.ambientIntensity = settings.Ambient_Light_Brightness;
-        scene.mainLight.intensity = settings.Direct_Light_Intensity;
-    }
 
     GL_OpaquePass(scene, camera, assets);
     GL_InstancedPass(renderTarget, assets, camera, scene);
+
+    GL_TerrainPass(renderTarget, scene, camera, assets);
     GL_VegetationPass(assets, camera, scene);
 
-    if (scene.terrain.isBuilt) {
-        GL_TerrainPass(renderTarget, scene, camera, assets);
-    }
-
-    GL_DeferredLightingPass(renderTarget, ppStack, scene, camera, assets);
-    GL_BlitDepthFromGBuffer(renderTarget, ppStack);
+    GL_DeferredLightingPass(renderTarget, ppStack, scene, camera, assets, engine.renderViewMode);
+    GL_CopyDepthBufferToPostProcess(renderTarget, ppStack);
 
     if (settings.SkyboxOn) {
         GL_SkyboxPass(scene, assets, ppStack.postProcessA_FB);
     }
+
     // Transparent Pass
     // GL_ForwardRenderTransparent(engine.scene, camera, assets);
-    GL_PostProcessPass(renderTarget, ppStack, assets, camera, settings);
 
-    GL_UIPass(renderTarget, scene, assets, &engine.gui);
-
-    // if (devDepths) {
-    //     GL_RenderDepthOnly(renderTarget, assets.GetShader(assets.shaderDepthOnly), camera);
-    // }
-    // else if (devNormals) {
-    //     GL_RenderNormalsOnly(renderTarget, assets.GetShader(assets.shaderNormalsOnly), camera);
-    // }
-    // else if (postProcess) {
-    //     GL_RenderPostProcess(renderTarget, ppStack, assets, camera, settings);
-    // }
-    // else {
-    //      //Main Render Image without effects
-    //      RenderColorBufferToScreen(renderTarget, assets.GetScreenRenderTextureShader());
-    // }
+    if (postProcess) {
+        GL_PostProcessPass(renderTarget, ppStack, assets, camera, settings);
+    }
+    else {
+        GL_RenderPostProcessBufferToScreen(settings, assets, ppStack.postProcessA_Texture);
+    }
     GL_CleanState();
 
+    GL_UIPass(renderTarget, scene, assets, &engine.gui);
+    GL_CleanState();
 }
 
 // endregion

@@ -1,0 +1,63 @@
+Shader = "Terrain_G"
+PassCameraPosition = true
+PassTime = true
+WriteDepth = true
+
+
+
+[Textures]
+[Textures._HeightMap]
+name = "proc_height_map"
+binding = 0
+[Textures._BiomeMap]
+name = "proc_biome_map"
+binding = 1
+
+
+
+[TextureArrays]
+[TextureArrays._TerrainAlbedoArray]
+name = "_TerrainAlbedoArray"
+binding = 2
+textures = [
+    "TerrainCollection/Png/TCom_Sand_Wet14_4x4_512_albedo.png",  # 1  RiverSand
+    "TerrainCollection/Png/TCom_GrassMedium2_512_albedo.png",  # 2  Grass
+    "TerrainCollection/Png/TCom_Ground_Grass01_2x2_512_albedo.png",  # 3  Forest
+    "TerrainCollection/Png/TCom_Rock_Mossy2_512_albedo.png",  # 4  Pine
+    "TerrainCollection/Png/TCom_Rock_Cliff4_1.5x1.5_512_albedo.png",  # 5  Rock
+    "TerrainCollection/Png/TCom_Snow_Rough_2x2_512_albedo.png",  # 6  Snow
+    "TerrainCollection/Png/TCom_Ground_SandDesert2_3x3_512_albedo.png",  # 7  Desert
+    "TerrainCollection/Png/TCom_Ground_ForestMossy2_2x2_512_albedo.png",  # 8  Rainforest
+    "TerrainCollection/Png/TCom_Snow_Rough_2x2_512_albedo.png",  # 9  Tundra
+    "TerrainCollection/Png/TCom_Ground_Grass7_2.5x2.5_512_albedo.png",  # 10  BIOM_Savanna
+]
+
+
+[TextureArrays._TerrainNormalArray]
+name = "_TerrainNormalArray"
+binding = 3
+format = 3
+textures = [
+    "TerrainCollection/Png/TCom_Sand_Wet14_4x4_512_normal.png",  # 1  RiverSand
+    "TerrainCollection/Png/TCom_GrassMedium2_512_normal.png",  # 2  Grass
+    "TerrainCollection/Png/TCom_Ground_Grass01_2x2_512_normal.png",  # 3  Forest
+    "TerrainCollection/Png/TCom_Rock_Mossy2_512_normal.png",  # 4  Pine
+    "TerrainCollection/Png/TCom_Rock_Cliff4_1.5x1.5_512_normal.png",  # 5  Rock
+    "TerrainCollection/Png/TCom_Snow_Rough_2x2_512_normal.png",  # 6  Snow
+    "TerrainCollection/Png/TCom_Ground_SandDesert2_3x3_512_normal.png",  # 7  Desert
+    "TerrainCollection/Png/TCom_Ground_ForestMossy2_2x2_512_normal.png",  # 8  Rainforest
+    "TerrainCollection/Png/TCom_Snow_Rough_2x2_512_normal.png",  # 9  Tundra
+    "TerrainCollection/Png/TCom_Ground_Grass7_2.5x2.5_512_normal.png",  # 10  BIOM_Savanna
+]
+
+
+
+[Vectors]
+_ColorTint = [0.1, 0.1, 0.1, 0.1]
+_CameraPosition = [0.0, 0.0, 0.0, 0.0]
+_TerrainSize = [1024, 1024, 90, 0]
+
+
+[Floats]
+_ROUGHNESS = 0.1
+_LODScale = 1.0

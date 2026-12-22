@@ -1,0 +1,11 @@
+
+# int nx;
+# int ny;
+# float amplitude;
+# float phase;
+waves = [
+    [ 2, 2,  4, +0 ],
+    [ 4, 0,  3, +0 ],
+]
+textureSize = 256
+
